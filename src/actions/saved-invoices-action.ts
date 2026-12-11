@@ -2,7 +2,6 @@
 
 import { invoiceSchema, type InvoiceData } from "@/app/schema";
 import {
-  MAX_VERSIONS_PER_INVOICE,
   savedInvoicesSchema,
   type SavedInvoice,
 } from "@/app/schema/saved-invoice";
@@ -20,6 +19,7 @@ import {
   removeStoredInvoice,
   TooManyInvoicesError,
 } from "@/lib/invoice-store";
+import { saveInvoiceForKey } from "@/lib/saved-invoice-service";
 import * as Sentry from "@sentry/nextjs";
 import { headers } from "next/headers";
 
@@ -60,10 +60,6 @@ function checkWriteRateLimit() {
     limit: 120,
     windowMs: 60 * 60 * 1000,
   });
-}
-
-function latestVersionNumber(invoice: SavedInvoice) {
-  return invoice.versions[invoice.versions.length - 1].version;
 }
 
 /**
@@ -115,51 +111,17 @@ export async function saveInvoiceAction(
   }
 
   const data: InvoiceData = parsed.data;
-  const now = new Date().toISOString();
 
   try {
-    const invoices = await listStoredInvoices(accessKey);
-
-    // The invoice number is the natural key, so re-saving the same number adds
-    // a version rather than creating a duplicate
-    const existing = forceNew
-      ? undefined
-      : invoices.find(
-          (invoice) =>
-            invoice.versions[invoice.versions.length - 1].data
-              .invoiceNumberObject?.value === data.invoiceNumberObject?.value,
-        );
-
-    const invoice: SavedInvoice = existing
-      ? {
-          ...existing,
-          updatedAt: now,
-          versions: [
-            ...existing.versions,
-            { version: latestVersionNumber(existing) + 1, savedAt: now, data },
-          ].slice(-MAX_VERSIONS_PER_INVOICE),
-        }
-      : {
-          id: crypto.randomUUID(),
-          createdAt: now,
-          updatedAt: now,
-          versions: [{ version: 1, savedAt: now, data }],
-        };
-
-    await putStoredInvoice(accessKey, invoice);
+    const { version, created } = await saveInvoiceForKey(accessKey, data, {
+      forceNew,
+    });
 
     if (isNewKey) {
       writeAccessKey(accessKey);
     }
 
-    return {
-      ok: true,
-      data: {
-        accessKey,
-        version: latestVersionNumber(invoice),
-        created: !existing,
-      },
-    };
+    return { ok: true, data: { accessKey, version, created } };
   } catch (error) {
     return toErrorResult(error);
   }

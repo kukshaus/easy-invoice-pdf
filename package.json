@@ -33,6 +33,7 @@
     "@mdx-js/loader": "3.1.0",
     "@mdx-js/react": "3.1.0",
     "@microlink/react-json-view": "1.27.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@next/mdx": "15.3.3",
     "@radix-ui/react-accordion": "1.2.3",
     "@radix-ui/react-alert-dialog": "1.1.6",
@@ -84,7 +85,7 @@
     "tailwindcss-animate": "1.0.7",
     "ua-parser-js": "2.0.3",
     "use-debounce": "10.0.4",
-    "zod": "3.24.4"
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.1",
