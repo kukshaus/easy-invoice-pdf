@@ -12,6 +12,7 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: [
+          "var(--font-body)",
           "var(--font-inter)",
           "Inter",
           "Arial",
@@ -22,29 +23,53 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
-        // szamlazz.hu-inspired palette (blue accent instead of orange)
+        // Cool light canvas, white cards, a dark indigo rail and one
+        // periwinkle accent. Amber means "needs attention", green "settled".
         ink: {
-          DEFAULT: "#102126",
-          muted: "#293D42",
-          soft: "#5B6E74",
+          DEFAULT: "#141726",
+          muted: "#3A3F55",
+          soft: "#6B7086",
+          faint: "#A0A5B8",
         },
         brand: {
-          DEFAULT: "#066FC3",
-          50: "#EAF4FC",
-          100: "#D3E7F8",
-          200: "#BFDDF5",
-          300: "#69B2EB",
-          600: "#055392",
-          700: "#044374",
+          DEFAULT: "#5B6CF2",
+          50: "#EEF0FF",
+          100: "#DDE2FE",
+          200: "#C9D0FC",
+          300: "#AAB4F9",
+          600: "#4553DE",
+          700: "#3643BF",
         },
+        canvas: "#F3F4F8",
         surface: {
-          DEFAULT: "#F3F5F6",
-          strong: "#E7ECEE",
+          DEFAULT: "#F7F8FB",
+          strong: "#EEF0F6",
         },
         line: {
-          DEFAULT: "#CDD7DB",
-          soft: "#E7ECEE",
+          DEFAULT: "#E6E8EF",
+          soft: "#EEF0F5",
+          strong: "#D3D7E3",
         },
+        rail: {
+          DEFAULT: "#171A27",
+          2: "#222536",
+          3: "#2D3145",
+          text: "#8C91A8",
+        },
+        ok: { DEFAULT: "#17905D", tint: "#E6F6EE" },
+        warn: {
+          DEFAULT: "#B8720F",
+          bright: "#EF9D34",
+          tint: "#FEF4E3",
+          line: "#F5D9A6",
+        },
+        bad: { DEFAULT: "#D2463E", tint: "#FDECEB" },
+        teal: { DEFAULT: "#2BB3A3", tint: "#E4F6F3" },
+      },
+      boxShadow: {
+        card: "0 1px 2px rgb(20 23 38 / 0.03)",
+        lift: "0 1px 2px rgb(20 23 38 / 0.04), 0 14px 28px -16px rgb(31 40 90 / 0.22)",
+        pop: "0 24px 48px -20px rgb(20 23 38 / 0.35)",
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { DM_Sans, Inter } from "next/font/google";
 import Script from "next/script";
 
 import { type WebSite, type WithContext } from "schema-dts";
@@ -19,6 +19,12 @@ const inter = Inter({
   subsets: ["latin", "latin-ext"],
   display: "swap",
   variable: "--font-inter",
+});
+
+const dmSans = DM_Sans({
+  subsets: ["latin", "latin-ext"],
+  display: "swap",
+  variable: "--font-body",
 });
 
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -118,7 +124,7 @@ export default async function RootLayout({
   } = await checkDeviceUserAgent();
 
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={`${inter.variable} ${dmSans.variable}`}>
       {/* Performance monitoring only in development */}
       {/* {process.env.NODE_ENV !== "development" ? null : <ReactScan />} */}
       <body className="font-sans text-ink antialiased">

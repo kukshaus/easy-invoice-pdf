@@ -7,9 +7,10 @@ html {
 }
 
 body {
-  font-family: var(--font-inter), Inter, Arial, Helvetica, sans-serif;
-  color: #102126;
-  background: #fff;
+  font-family:
+    var(--font-body), var(--font-inter), Inter, Arial, Helvetica, sans-serif;
+  color: #141726;
+  background: #f3f4f8;
 }
 
 @layer utilities {
@@ -21,5 +22,32 @@ body {
 @layer base {
   :root {
     --radius: 0.75rem;
+  }
+
+  ::selection {
+    background: rgb(91 108 242 / 0.2);
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-[18px] border border-line bg-white shadow-card;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .focus-ring {
+    @apply outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

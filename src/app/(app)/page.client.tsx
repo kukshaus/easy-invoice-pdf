@@ -456,7 +456,7 @@ export function AppPageClient() {
         <DevLocalStorageView />
       )}
 
-      <div className="flex min-h-screen flex-col items-center justify-start bg-white pb-4">
+      <div className="flex min-h-screen flex-col items-center justify-start bg-canvas pb-4">
         <div className="w-full max-w-7xl p-3 sm:p-6 2xl:max-w-[1680px]">
           <div data-testid="header" className="mb-6 border-b border-line pb-4">
             <div className="flex w-full flex-row flex-wrap items-center justify-between lg:flex-nowrap">

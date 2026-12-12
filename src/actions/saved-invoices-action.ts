@@ -2,6 +2,7 @@
 
 import { invoiceSchema, type InvoiceData } from "@/app/schema";
 import {
+  PAYMENT_STATES,
   savedInvoicesSchema,
   type SavedInvoice,
 } from "@/app/schema/saved-invoice";
@@ -19,9 +20,14 @@ import {
   removeStoredInvoice,
   TooManyInvoicesError,
 } from "@/lib/invoice-store";
-import { saveInvoiceForKey } from "@/lib/saved-invoice-service";
+import {
+  InvoiceNotFoundError,
+  saveInvoiceForKey,
+  setPaymentStateForKey,
+} from "@/lib/saved-invoice-service";
 import * as Sentry from "@sentry/nextjs";
 import { headers } from "next/headers";
+import { z } from "zod";
 
 interface ActionResult<T> {
   ok: boolean;
@@ -141,6 +147,55 @@ export async function deleteInvoiceAction(
 
     return { ok: true, data: null };
   } catch (error) {
+    return toErrorResult(error);
+  }
+}
+
+const paymentStateInput = z.object({
+  id: z.string().min(1).max(100),
+  state: z.enum(PAYMENT_STATES),
+  paidOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+
+/**
+ * Marks an invoice as draft, open (sent, waiting for payment) or paid.
+ */
+export async function setPaymentStateAction(
+  input: unknown,
+): Promise<ActionResult<{ invoice: SavedInvoice }>> {
+  const parsed = paymentStateInput.safeParse(input);
+
+  if (!parsed.success) {
+    return { ok: false, error: "That status change could not be read." };
+  }
+
+  const accessKey = readAccessKey();
+
+  if (!accessKey) {
+    return { ok: false, error: "No saved invoices to update." };
+  }
+
+  if (!checkWriteRateLimit().success) {
+    return { ok: false, error: "Too many changes. Please try again later." };
+  }
+
+  const { id, state, paidOn } = parsed.data;
+
+  try {
+    return {
+      ok: true,
+      data: {
+        invoice: await setPaymentStateForKey(accessKey, id, state, paidOn),
+      },
+    };
+  } catch (error) {
+    if (error instanceof InvoiceNotFoundError) {
+      return { ok: false, error: error.message };
+    }
+
     return toErrorResult(error);
   }
 }

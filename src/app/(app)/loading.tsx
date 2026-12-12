@@ -1,6 +1,6 @@
 export default function Loading() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-start bg-white">
+    <div className="flex min-h-screen flex-col items-center justify-start bg-canvas">
       <div className="w-full max-w-7xl p-3 sm:p-6 2xl:max-w-[1680px]">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Left side - Form */}

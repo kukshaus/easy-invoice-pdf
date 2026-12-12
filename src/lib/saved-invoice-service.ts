@@ -1,9 +1,54 @@
 import { type InvoiceData } from "@/app/schema";
 import {
+  MAX_PAYMENT_EVENTS_PER_INVOICE,
   MAX_VERSIONS_PER_INVOICE,
+  type PaymentState,
   type SavedInvoice,
 } from "@/app/schema/saved-invoice";
 import { listStoredInvoices, putStoredInvoice } from "@/lib/invoice-store";
+
+export class InvoiceNotFoundError extends Error {
+  constructor() {
+    super("That invoice no longer exists.");
+    this.name = "InvoiceNotFoundError";
+  }
+}
+
+/**
+ * Records where an invoice stands with the client. Each change is appended to
+ * the invoice's payment events, so the dashboard can show when it was sent and
+ * paid. The paid date only exists while the invoice is paid.
+ */
+export async function setPaymentStateForKey(
+  accessKey: string,
+  id: string,
+  state: PaymentState,
+  paidOn?: string,
+): Promise<SavedInvoice> {
+  const invoices = await listStoredInvoices(accessKey);
+  const existing = invoices.find((invoice) => invoice.id === id);
+
+  if (!existing) {
+    throw new InvoiceNotFoundError();
+  }
+
+  const now = new Date().toISOString();
+
+  const updated: SavedInvoice = {
+    ...existing,
+    updatedAt: now,
+    paymentState: state,
+    paidOn: state === "paid" ? (paidOn ?? now.slice(0, 10)) : undefined,
+    paymentEvents: [
+      ...(existing.paymentEvents ?? []),
+      { at: now, state },
+    ].slice(-MAX_PAYMENT_EVENTS_PER_INVOICE),
+  };
+
+  await putStoredInvoice(accessKey, updated);
+
+  return updated;
+}
 
 export function latestVersion(invoice: SavedInvoice) {
   return invoice.versions[invoice.versions.length - 1];
