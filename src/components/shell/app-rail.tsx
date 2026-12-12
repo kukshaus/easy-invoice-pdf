@@ -2,9 +2,12 @@
 
 import { cn } from "@/lib/utils";
 import {
+  BadgeCheck,
   ChevronsLeft,
   ChevronsRight,
   FilePenLine,
+  GitCompareArrows,
+  History,
   Info,
   LayoutDashboard,
   ReceiptText,
@@ -26,7 +29,25 @@ const VIEWS: RailLink[] = [
     href: "/invoices",
     label: "Invoices",
     icon: LayoutDashboard,
-    isActive: (pathname) => pathname.startsWith("/invoices"),
+    isActive: (pathname) => pathname === "/invoices",
+  },
+  {
+    href: "/invoices/approvals",
+    label: "Approvals",
+    icon: BadgeCheck,
+    isActive: (pathname) => pathname.startsWith("/invoices/approvals"),
+  },
+  {
+    href: "/invoices/reconciliation",
+    label: "Reconciliation",
+    icon: GitCompareArrows,
+    isActive: (pathname) => pathname.startsWith("/invoices/reconciliation"),
+  },
+  {
+    href: "/invoices/activity",
+    label: "Audit trail",
+    icon: History,
+    isActive: (pathname) => pathname.startsWith("/invoices/activity"),
   },
   {
     href: "/",
@@ -85,7 +106,7 @@ export function AppRail() {
         aria-label="Main navigation"
         className={cn(
           "relative z-50 flex shrink-0 flex-col bg-rail text-white",
-          "lg:ease-out lg:fixed lg:inset-y-0 lg:left-0 lg:py-4 lg:transition-[width,box-shadow] lg:duration-300",
+          "lg:fixed lg:inset-y-0 lg:left-0 lg:py-4 lg:transition-[width,box-shadow] lg:duration-300 lg:ease-out",
           isOpen
             ? "lg:w-[248px] lg:shadow-[24px_0_60px_-20px_rgb(13_15_24/0.5)]"
             : "lg:w-[76px]",

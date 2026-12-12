@@ -2,6 +2,7 @@
 
 import { invoiceSchema, type InvoiceData } from "@/app/schema";
 import {
+  DIFFERENCE_REASONS,
   PAYMENT_STATES,
   savedInvoicesSchema,
   type SavedInvoice,
@@ -23,6 +24,8 @@ import {
 import {
   InvoiceNotFoundError,
   saveInvoiceForKey,
+  setApprovalForKey,
+  setDifferenceReasonForKey,
   setPaymentStateForKey,
 } from "@/lib/saved-invoice-service";
 import * as Sentry from "@sentry/nextjs";
@@ -158,6 +161,7 @@ const paymentStateInput = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  receivedCents: z.number().int().nonnegative().max(1e15).optional(),
 });
 
 /**
@@ -172,6 +176,17 @@ export async function setPaymentStateAction(
     return { ok: false, error: "That status change could not be read." };
   }
 
+  const { id, state, paidOn, receivedCents } = parsed.data;
+
+  return changeRecord((accessKey) =>
+    setPaymentStateForKey(accessKey, id, state, paidOn, receivedCents),
+  );
+}
+
+/** Runs one change to a stored invoice for the caller's access key. */
+async function changeRecord(
+  change: (accessKey: string) => Promise<SavedInvoice>,
+): Promise<ActionResult<{ invoice: SavedInvoice }>> {
   const accessKey = readAccessKey();
 
   if (!accessKey) {
@@ -182,15 +197,8 @@ export async function setPaymentStateAction(
     return { ok: false, error: "Too many changes. Please try again later." };
   }
 
-  const { id, state, paidOn } = parsed.data;
-
   try {
-    return {
-      ok: true,
-      data: {
-        invoice: await setPaymentStateForKey(accessKey, id, state, paidOn),
-      },
-    };
+    return { ok: true, data: { invoice: await change(accessKey) } };
   } catch (error) {
     if (error instanceof InvoiceNotFoundError) {
       return { ok: false, error: error.message };
@@ -198,6 +206,53 @@ export async function setPaymentStateAction(
 
     return toErrorResult(error);
   }
+}
+
+const approvalInput = z.object({
+  id: z.string().min(1).max(100),
+  approvedOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+});
+
+/** Records that the client approved an invoice, or withdraws that (null). */
+export async function setApprovalAction(
+  input: unknown,
+): Promise<ActionResult<{ invoice: SavedInvoice }>> {
+  const parsed = approvalInput.safeParse(input);
+
+  if (!parsed.success) {
+    return { ok: false, error: "That approval could not be read." };
+  }
+
+  const { id, approvedOn } = parsed.data;
+
+  return changeRecord((accessKey) =>
+    setApprovalForKey(accessKey, id, approvedOn),
+  );
+}
+
+const differenceInput = z.object({
+  id: z.string().min(1).max(100),
+  reason: z.enum(DIFFERENCE_REASONS).nullable(),
+});
+
+/** Accepts a payment difference with a reason, or reopens it (null). */
+export async function setDifferenceReasonAction(
+  input: unknown,
+): Promise<ActionResult<{ invoice: SavedInvoice }>> {
+  const parsed = differenceInput.safeParse(input);
+
+  if (!parsed.success) {
+    return { ok: false, error: "That change could not be read." };
+  }
+
+  const { id, reason } = parsed.data;
+
+  return changeRecord((accessKey) =>
+    setDifferenceReasonForKey(accessKey, id, reason),
+  );
 }
 
 /**

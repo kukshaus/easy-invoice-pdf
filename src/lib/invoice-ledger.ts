@@ -1,4 +1,7 @@
-import type { SavedInvoice } from "@/app/schema/saved-invoice";
+import type {
+  DifferenceReason,
+  SavedInvoice,
+} from "@/app/schema/saved-invoice";
 
 /**
  * Everything the invoices dashboard shows is derived here from the saved
@@ -29,6 +32,13 @@ export interface LedgerRow {
   paidOn: string | null;
   /** Days from issue to payment; null until paid. */
   daysToPay: number | null;
+  /** What arrived, in cents; null until paid or when no amount was recorded. */
+  receivedCents: number | null;
+  /** Received minus invoiced; null when there is no received amount. */
+  differenceCents: number | null;
+  differenceReason: DifferenceReason | null;
+  /** The day the client approved the invoice; null until then. */
+  approvedOn: string | null;
   hours: number;
   version: number;
   versionCount: number;
@@ -77,6 +87,10 @@ export function toLedgerRow(invoice: SavedInvoice, today: string): LedgerRow {
 
   const paidOn = state === "paid" ? (invoice.paidOn ?? null) : null;
 
+  const cents = toCents(data.total);
+  const receivedCents =
+    state === "paid" ? (invoice.receivedCents ?? null) : null;
+
   const hours = data.items.reduce((sum, item) => {
     const unit = (item.unit ?? "").trim().toLowerCase();
 
@@ -89,7 +103,7 @@ export function toLedgerRow(invoice: SavedInvoice, today: string): LedgerRow {
     buyer: data.buyer?.name ?? "",
     issued,
     due,
-    cents: toCents(data.total),
+    cents,
     currency: data.currency,
     language: data.language,
     status,
@@ -97,6 +111,11 @@ export function toLedgerRow(invoice: SavedInvoice, today: string): LedgerRow {
     daysLeft: daysBetween(today, due),
     paidOn,
     daysToPay: paidOn ? Math.max(0, daysBetween(issued, paidOn)) : null,
+    receivedCents,
+    differenceCents: receivedCents === null ? null : receivedCents - cents,
+    differenceReason:
+      state === "paid" ? (invoice.differenceReason ?? null) : null,
+    approvedOn: invoice.approvedOn ?? null,
     hours,
     version: latest.version,
     versionCount: invoice.versions.length,

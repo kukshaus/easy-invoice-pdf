@@ -2,6 +2,8 @@ import { type InvoiceData } from "@/app/schema";
 import {
   MAX_PAYMENT_EVENTS_PER_INVOICE,
   MAX_VERSIONS_PER_INVOICE,
+  type DifferenceReason,
+  type PaymentEvent,
   type PaymentState,
   type SavedInvoice,
 } from "@/app/schema/saved-invoice";
@@ -14,16 +16,13 @@ export class InvoiceNotFoundError extends Error {
   }
 }
 
-/**
- * Records where an invoice stands with the client. Each change is appended to
- * the invoice's payment events, so the dashboard can show when it was sent and
- * paid. The paid date only exists while the invoice is paid.
- */
-export async function setPaymentStateForKey(
+async function updateRecord(
   accessKey: string,
   id: string,
-  state: PaymentState,
-  paidOn?: string,
+  change: (existing: SavedInvoice) => {
+    fields: Partial<SavedInvoice>;
+    event: Omit<PaymentEvent, "at" | "state">;
+  },
 ): Promise<SavedInvoice> {
   const invoices = await listStoredInvoices(accessKey);
   const existing = invoices.find((invoice) => invoice.id === id);
@@ -33,21 +32,77 @@ export async function setPaymentStateForKey(
   }
 
   const now = new Date().toISOString();
+  const { fields, event } = change(existing);
+  const merged: SavedInvoice = { ...existing, ...fields, updatedAt: now };
 
   const updated: SavedInvoice = {
-    ...existing,
-    updatedAt: now,
-    paymentState: state,
-    paidOn: state === "paid" ? (paidOn ?? now.slice(0, 10)) : undefined,
+    ...merged,
     paymentEvents: [
       ...(existing.paymentEvents ?? []),
-      { at: now, state },
+      { at: now, state: merged.paymentState ?? "open", ...event },
     ].slice(-MAX_PAYMENT_EVENTS_PER_INVOICE),
   };
 
   await putStoredInvoice(accessKey, updated);
 
   return updated;
+}
+
+/**
+ * Records where an invoice stands with the client. Each change is appended to
+ * the invoice's history. The paid date, the received amount and an accepted
+ * difference only exist while the invoice is paid.
+ */
+export async function setPaymentStateForKey(
+  accessKey: string,
+  id: string,
+  state: PaymentState,
+  paidOn?: string,
+  receivedCents?: number,
+): Promise<SavedInvoice> {
+  return updateRecord(accessKey, id, () => ({
+    fields: {
+      paymentState: state,
+      paidOn:
+        state === "paid"
+          ? (paidOn ?? new Date().toISOString().slice(0, 10))
+          : undefined,
+      receivedCents: state === "paid" ? receivedCents : undefined,
+      differenceReason: undefined,
+    },
+    event: { action: "status" },
+  }));
+}
+
+/** Records (or withdraws, with `null`) the client's approval of an invoice. */
+export async function setApprovalForKey(
+  accessKey: string,
+  id: string,
+  approvedOn: string | null,
+): Promise<SavedInvoice> {
+  return updateRecord(accessKey, id, () => ({
+    fields: { approvedOn: approvedOn ?? undefined },
+    event: approvedOn
+      ? { action: "approved", detail: approvedOn }
+      : { action: "approval-withdrawn" },
+  }));
+}
+
+/**
+ * Accepts (or reopens, with `null`) the difference between what was invoiced
+ * and what arrived.
+ */
+export async function setDifferenceReasonForKey(
+  accessKey: string,
+  id: string,
+  reason: DifferenceReason | null,
+): Promise<SavedInvoice> {
+  return updateRecord(accessKey, id, () => ({
+    fields: { differenceReason: reason ?? undefined },
+    event: reason
+      ? { action: "difference-accepted", detail: reason }
+      : { action: "difference-reopened" },
+  }));
 }
 
 export function latestVersion(invoice: SavedInvoice) {

@@ -30,28 +30,23 @@ import {
   type LedgerQuery,
   type LedgerRow,
 } from "@/lib/invoice-ledger";
+import { fallingDue, type DueBucketKey } from "@/lib/invoice-workflow";
 import { clearLegacyInvoices, getLegacyInvoices } from "@/lib/saved-invoices";
 import { umamiTrackEvent } from "@/lib/umami-analytics-track-event";
-import { cn } from "@/lib/utils";
 import * as Sentry from "@sentry/nextjs";
-import {
-  AlertTriangle,
-  CircleDollarSign,
-  Download,
-  FilePlus2,
-  FileText,
-  Wallet,
-} from "lucide-react";
+import { Download, FilePlus2, FileText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AccessKeyPanel } from "./access-key-panel";
 import { Attention } from "./components/attention";
+import { FallingDueChart } from "./components/falling-due-chart";
 import { Insights } from "./components/insights";
 import { InvoiceTable } from "./components/invoice-table";
-import { KpiCard } from "./components/kpi-card";
+import { DashboardKpis } from "./components/dashboard-kpis";
 import { MarkPaidDialog } from "./components/mark-paid-dialog";
 import { MonthChart } from "./components/month-chart";
+import { PageHeader } from "./components/page-header";
 import { downloadLedgerCsv } from "./export-csv";
 import { localToday, money, monthLabel, plural } from "./format";
 
@@ -70,6 +65,7 @@ export function InvoicesPageClient() {
   const [isImporting, setIsImporting] = useState(false);
   const [query, setQuery] = useState<LedgerQuery>(DEFAULT_QUERY);
   const [month, setMonth] = useState<string | null>(null);
+  const [bucket, setBucket] = useState<DueBucketKey | null>(null);
   const [chosenCurrency, setChosenCurrency] = useState<string | null>(null);
   const [rowToPay, setRowToPay] = useState<LedgerRow | null>(null);
   const [rowToDelete, setRowToDelete] = useState<LedgerRow | null>(null);
@@ -119,19 +115,22 @@ export function InvoicesPageClient() {
   const summary = useMemo(() => summarize(rows, today), [rows, today]);
   const months = useMemo(() => monthlyInvoiced(rows, today), [rows, today]);
   const clients = useMemo(() => byClient(rows), [rows]);
+  const due = useMemo(() => fallingDue(rows, today), [rows, today]);
   const byId = useMemo(
     () => new Map((invoices ?? []).map((invoice) => [invoice.id, invoice])),
     [invoices],
   );
 
-  const monthIds = month
-    ? (months.find((bucket) => bucket.month === month)?.ids ?? [])
-    : null;
+  const dueBucket = due.buckets.find(({ key }) => key === bucket);
+  // One scope at a time: a month from the bar chart or a due-date window
+  const scopeIds = month
+    ? (months.find((entry) => entry.month === month)?.ids ?? [])
+    : (dueBucket?.ids ?? null);
   const shown = useMemo(
-    () => queryLedger(rows, { ...query, ids: monthIds }),
-    // monthIds is derived from month and months
+    () => queryLedger(rows, { ...query, ids: scopeIds }),
+    // scopeIds is derived from month, months, bucket and due
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, query, month, months],
+    [rows, query, month, months, bucket, due],
   );
 
   const year = today.slice(0, 4);
@@ -195,6 +194,7 @@ export function InvoicesPageClient() {
     row: LedgerRow,
     state: PaymentState,
     paidOn?: string,
+    receivedCents?: number,
   ) => {
     if (busyId) {
       return;
@@ -203,7 +203,12 @@ export function InvoicesPageClient() {
     setBusyId(row.id);
 
     try {
-      const result = await setPaymentStateAction({ id: row.id, state, paidOn });
+      const result = await setPaymentStateAction({
+        id: row.id,
+        state,
+        paidOn,
+        receivedCents,
+      });
 
       if (!result.ok || !result.data) {
         toast.error(result.error ?? "Could not change the status");
@@ -259,6 +264,7 @@ export function InvoicesPageClient() {
 
   const showStatus = (status: LedgerQuery["status"]) => {
     setMonth(null);
+    setBucket(null);
     setQuery({ ...DEFAULT_QUERY, status });
     document
       .getElementById("all-invoices")
@@ -271,51 +277,25 @@ export function InvoicesPageClient() {
   }
 
   const hasInvoices = invoices.length > 0;
-  const unpaidCount = summary.counts.Open + summary.counts.Overdue;
 
   return (
     <>
       <div className="px-4 pb-10 pt-4 lg:px-7 lg:pt-5">
-        <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <div className="w-full min-w-0 sm:w-auto sm:flex-1">
-            <h1 className="truncate text-[24px] font-bold leading-[30px] tracking-[-0.025em] text-ink lg:text-[27px] lg:leading-[34px]">
-              Invoices
-            </h1>
-            <p className="mt-0.5 text-[13.5px] text-ink-soft">
-              {hasInvoices
-                ? `${plural(rows.length, "invoice")} · ${money(summary.outstandingCents, currency)} waiting for payment`
-                : "No saved invoices yet"}
-            </p>
-          </div>
-
-          {currencies.length > 1 ? (
-            <div
-              role="group"
-              aria-label="Currency"
-              className="flex rounded-[12px] border border-line bg-white p-1"
-            >
-              {currencies.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  aria-pressed={code === currency}
-                  onClick={() => {
-                    setChosenCurrency(code);
-                    setMonth(null);
-                  }}
-                  className={cn(
-                    "focus-ring h-8 rounded-[9px] px-3 text-[12.5px] font-semibold",
-                    code === currency
-                      ? "bg-rail text-white"
-                      : "text-ink-muted hover:bg-surface",
-                  )}
-                >
-                  {code}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
+        <PageHeader
+          title="Invoices"
+          subtitle={
+            hasInvoices
+              ? `${plural(rows.length, "invoice")} · ${money(summary.outstandingCents, currency)} waiting for payment`
+              : "No saved invoices yet"
+          }
+          currency={currency}
+          currencies={currencies}
+          onCurrencyChange={(code) => {
+            setChosenCurrency(code);
+            setMonth(null);
+            setBucket(null);
+          }}
+        >
           {hasInvoices ? (
             <Button
               _variant="outline"
@@ -336,7 +316,7 @@ export function InvoicesPageClient() {
               Open the editor
             </Link>
           </Button>
-        </header>
+        </PageHeader>
 
         {loadError ? (
           <p className="mt-5 rounded-[14px] border border-bad/30 bg-bad-tint p-4 text-[13.5px] text-bad">
@@ -362,98 +342,23 @@ export function InvoicesPageClient() {
 
         {hasInvoices ? (
           <>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard
-                icon={Wallet}
-                tone="accent"
-                label="Waiting for payment"
-                value={money(summary.outstandingCents, currency)}
-                rows={[
-                  { label: "Invoices", value: String(unpaidCount) },
-                  {
-                    label: "Due within 7 days",
-                    value: money(summary.dueSoonCents, currency),
-                  },
-                ]}
-                filter={{
-                  label: "Show open invoices",
-                  onClick: () => showStatus("Open"),
-                }}
-              />
-              <KpiCard
-                icon={AlertTriangle}
-                tone={summary.counts.Overdue > 0 ? "amber" : "grey"}
-                label="Overdue"
-                value={money(summary.overdueCents, currency)}
-                rows={[
-                  {
-                    label: "Invoices",
-                    value: String(summary.counts.Overdue),
-                  },
-                  {
-                    label: "Share of unpaid",
-                    value:
-                      summary.outstandingCents > 0
-                        ? `${Math.round((summary.overdueCents / summary.outstandingCents) * 100)} %`
-                        : "—",
-                  },
-                ]}
-                filter={{
-                  label: "Show overdue invoices",
-                  onClick: () => showStatus("Overdue"),
-                }}
-                isHighlighted={summary.counts.Overdue > 0}
-              />
-              <KpiCard
-                icon={CircleDollarSign}
-                tone="green"
-                label={`Paid in ${year}`}
-                value={money(summary.paidThisYearCents, currency)}
-                rows={[
-                  {
-                    label: "Paid invoices, all time",
-                    value: String(summary.counts.Paid),
-                  },
-                  {
-                    label: "Average days to pay",
-                    value:
-                      summary.averageDaysToPay === null
-                        ? "—"
-                        : String(summary.averageDaysToPay),
-                  },
-                ]}
-                filter={{
-                  label: "Show paid invoices",
-                  onClick: () => showStatus("Paid"),
-                }}
-              />
-              <KpiCard
-                icon={FileText}
-                tone="teal"
-                label={`Invoiced in ${year}`}
-                value={money(summary.invoicedThisYearCents, currency)}
-                rows={[
-                  {
-                    label: "Hours billed",
-                    value:
-                      summary.hoursThisYear > 0
-                        ? summary.hoursThisYear.toLocaleString("en", {
-                            maximumFractionDigits: 2,
-                          })
-                        : "—",
-                  },
-                  { label: "Drafts", value: String(summary.counts.Draft) },
-                ]}
-              />
-            </div>
+            <DashboardKpis
+              summary={summary}
+              currency={currency}
+              year={year}
+              onShowStatus={showStatus}
+            />
 
             <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_372px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
               <div className="min-w-0">
-                <MonthChart
-                  months={months}
+                <FallingDueChart
+                  data={due}
                   currency={currency}
-                  selected={month}
-                  onSelect={setMonth}
+                  selected={bucket}
+                  onSelect={(key) => {
+                    setMonth(null);
+                    setBucket(key);
+                  }}
                 />
               </div>
               <div className="min-w-0">
@@ -469,9 +374,14 @@ export function InvoicesPageClient() {
                   scopeLabel={
                     month
                       ? `Issued in ${monthLabel(month)} ${month.slice(0, 4)}`
-                      : null
+                      : dueBucket
+                        ? `Unpaid · ${dueBucket.label.toLowerCase()}`
+                        : null
                   }
-                  onClearScope={() => setMonth(null)}
+                  onClearScope={() => {
+                    setMonth(null);
+                    setBucket(null);
+                  }}
                   busyId={busyId}
                   onOpen={openInEditor}
                   onMarkPaid={setRowToPay}
@@ -485,6 +395,17 @@ export function InvoicesPageClient() {
                   clients={clients}
                   currency={currency}
                   year={year}
+                />
+              </div>
+              <div className="min-w-0">
+                <MonthChart
+                  months={months}
+                  currency={currency}
+                  selected={month}
+                  onSelect={(value) => {
+                    setBucket(null);
+                    setMonth(value);
+                  }}
                 />
               </div>
             </div>
@@ -518,8 +439,10 @@ export function InvoicesPageClient() {
         today={today}
         isSaving={Boolean(busyId)}
         onCancel={() => setRowToPay(null)}
-        onConfirm={(paidOn) =>
-          rowToPay ? void changeState(rowToPay, "paid", paidOn) : undefined
+        onConfirm={(paidOn, receivedCents) =>
+          rowToPay
+            ? void changeState(rowToPay, "paid", paidOn, receivedCents)
+            : undefined
         }
       />
 
