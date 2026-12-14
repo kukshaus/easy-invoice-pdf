@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils";
 import {
   BadgeCheck,
+  CalendarCheck,
   ChevronsLeft,
   ChevronsRight,
   FilePenLine,
@@ -30,6 +31,12 @@ const VIEWS: RailLink[] = [
     label: "Invoices",
     icon: LayoutDashboard,
     isActive: (pathname) => pathname === "/invoices",
+  },
+  {
+    href: "/invoices/timesheets",
+    label: "Timesheets",
+    icon: CalendarCheck,
+    isActive: (pathname) => pathname.startsWith("/invoices/timesheets"),
   },
   {
     href: "/invoices/approvals",
