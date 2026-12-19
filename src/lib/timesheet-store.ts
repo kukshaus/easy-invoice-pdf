@@ -6,8 +6,8 @@ import {
 } from "@/app/schema/timesheet-record";
 import { isValidAccessKey } from "@/lib/invoice-access-key";
 import * as Sentry from "@sentry/nextjs";
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -123,6 +123,9 @@ export async function saveTimesheetRecord(
         id,
         createdAt: records[index].createdAt,
         updatedAt: now,
+        // The PDF belongs to the entry, not to the form
+        fileName: records[index].fileName,
+        fileHash: records[index].fileHash,
       };
 
       records[index] = updated;
@@ -148,13 +151,100 @@ export async function saveTimesheetRecord(
   });
 }
 
+/**
+ * PDFs sit in `<key>.timesheets/<entry id>.pdf`. The id is generated here and
+ * checked again before it is used in a path.
+ */
+const ENTRY_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+function pdfPathFor(accessKey: string, id: string) {
+  if (!ENTRY_ID.test(id)) {
+    throw new TimesheetRecordNotFoundError();
+  }
+
+  return path.join(fileFor(accessKey).replace(/\.json$/, ""), `${id}.pdf`);
+}
+
+export class DuplicateTimesheetFileError extends Error {
+  constructor(public readonly existing: TimesheetRecord) {
+    super("This PDF is already logged.");
+    this.name = "DuplicateTimesheetFileError";
+  }
+}
+
+/** Logs a dropped PDF: keeps the file and adds the entry that describes it. */
+export async function saveTimesheetFile(
+  accessKey: string,
+  input: TimesheetRecordInput,
+  file: { name: string; bytes: Buffer },
+): Promise<TimesheetRecord> {
+  const fileHash = createHash("sha256").update(file.bytes).digest("hex");
+
+  return enqueue(accessKey, async () => {
+    const records = await readAll(accessKey);
+    const existing = records.find((record) => record.fileHash === fileHash);
+
+    if (existing) {
+      throw new DuplicateTimesheetFileError(existing);
+    }
+
+    if (records.length >= MAX_TIMESHEET_RECORDS_PER_KEY) {
+      throw new TooManyTimesheetRecordsError();
+    }
+
+    const now = new Date().toISOString();
+    const created: TimesheetRecord = {
+      ...input,
+      id: randomUUID(),
+      createdAt: now,
+      updatedAt: now,
+      fileName: file.name,
+      fileHash,
+    };
+    const target = pdfPathFor(accessKey, created.id);
+
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, file.bytes);
+    await writeAll(accessKey, [...records, created]);
+
+    return created;
+  });
+}
+
+/** The stored PDF of an entry, or null when the entry has none. */
+export async function readTimesheetFile(accessKey: string, id: string) {
+  const record = (await readAll(accessKey)).find((entry) => entry.id === id);
+
+  if (!record?.fileName) {
+    return null;
+  }
+
+  try {
+    return {
+      name: record.fileName,
+      bytes: await readFile(pdfPathFor(accessKey, id)),
+    };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
 export async function removeTimesheetRecord(accessKey: string, id: string) {
   return enqueue(accessKey, async () => {
     const records = await readAll(accessKey);
+    const record = records.find((entry) => entry.id === id);
 
     await writeAll(
       accessKey,
-      records.filter((record) => record.id !== id),
+      records.filter((entry) => entry.id !== id),
     );
+
+    if (record?.fileName) {
+      await rm(pdfPathFor(accessKey, id), { force: true });
+    }
   });
 }

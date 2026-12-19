@@ -11,6 +11,7 @@ import {
   timesheetSummary,
   timesheetsToCsv,
 } from "../timesheet-log";
+import { cleanFileName, readTimesheet } from "../timesheet-pdf-read";
 
 const TODAY = "2026-12-14";
 
@@ -192,5 +193,60 @@ describe("timesheetRecordInputSchema", () => {
     for (const input of bad) {
       expect(timesheetRecordInputSchema.safeParse(input).success).toBe(false);
     }
+  });
+});
+
+describe("readTimesheet", () => {
+  const known = ["Gogoprint Pte. Ltd.", "Acme"];
+
+  it("reads month, total and client from a generated timesheet", () => {
+    const reading = readTimesheet({
+      text: "Gogoprint Pte. Ltd.\n2 Venture Drive\nPeriod from: 01.11.2026 to: 30.11.2026\nMo 02.11.2026 09:00 12:00 3,00 Work\nDi 03.11.2026 09:00 10:00 1,00 Work\nTotal 29,42\nContractor signature:",
+      fileName: "Gogoprint_Working_Hours - Nov26.pdf",
+      knownClients: known,
+    });
+
+    expect(reading).toEqual({
+      month: "2026-11",
+      hours: 29.42,
+      client: "Gogoprint Pte. Ltd.",
+    });
+  });
+
+  it("takes the month most dates fall in and a total glued to its label", () => {
+    const reading = readTimesheet({
+      text: "Period: 27.07.2026 to 03.08.2026\nTue 28.07.2026 10:00 12:00 2.0\nWed 29.07.2026 08:00 12:00 4.0\nSun 02.08.2026 22:00 23:24 1.4\nTotal9.4",
+      fileName: "sheet.pdf",
+      knownClients: [],
+    });
+
+    expect(reading.month).toBe("2026-07");
+    expect(reading.hours).toBe(9.4);
+    expect(reading.client).toBe("Period: 27.07.2026 to 03.08.2026");
+  });
+
+  it("falls back to the file name for a scan without text", () => {
+    expect(
+      readTimesheet({
+        text: "",
+        fileName: "Gogoprint_timesheet_August_2026_signed_both.pdf",
+        knownClients: known,
+      }),
+    ).toEqual({ month: "2026-08", hours: null, client: "Gogoprint Pte. Ltd." });
+  });
+
+  it("gives nothing when neither text nor name says anything", () => {
+    expect(
+      readTimesheet({ text: "", fileName: "scan0001.pdf", knownClients: [] }),
+    ).toEqual({ month: null, hours: null, client: null });
+  });
+});
+
+describe("cleanFileName", () => {
+  it("removes path parts, quotes and control characters", () => {
+    expect(cleanFileName('../..\\etc/"pass\nwd".pdf')).toBe(
+      ".._.._etc_passwd.pdf",
+    );
+    expect(cleanFileName("  ")).toBe("timesheet.pdf");
   });
 });

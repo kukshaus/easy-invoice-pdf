@@ -6,7 +6,7 @@ import {
 } from "@/app/schema/timesheet-record";
 import { daysBetween } from "@/lib/invoice-ledger";
 import { monthName } from "@/lib/timesheet-log";
-import { CheckCircle2, Pencil, Search, Trash2 } from "lucide-react";
+import { CheckCircle2, Paperclip, Pencil, Search, Trash2 } from "lucide-react";
 import { dayLabel, plural } from "../format";
 
 export function hoursLabel(hours: number) {
@@ -95,8 +95,23 @@ export function TimesheetTable({
                   data-record={record.id}
                   className="border-t border-line-soft align-top"
                 >
-                  <td className="whitespace-nowrap py-3 pl-4 pr-3 font-semibold text-ink">
+                  <td className="py-3 pl-4 pr-3 font-semibold text-ink">
                     {monthName(record.month)}
+                    {record.fileName ? (
+                      <a
+                        href={`/api/timesheet-files/${record.id}`}
+                        download
+                        data-file
+                        title={`Download ${record.fileName}`}
+                        className="focus-ring mt-0.5 flex max-w-[190px] items-center gap-1 rounded-[6px] text-[12px] font-medium text-brand-600 hover:underline"
+                      >
+                        <Paperclip
+                          className="h-3 w-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{record.fileName}</span>
+                      </a>
+                    ) : null}
                   </td>
                   <td className="max-w-[220px] px-3 py-3 text-ink-muted">
                     <span className="block truncate">{record.client}</span>

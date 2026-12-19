@@ -42,6 +42,7 @@ import {
   TimesheetDialog,
   type TimesheetDraft,
 } from "../components/timesheet-dialog";
+import { TimesheetDropzone } from "../components/timesheet-dropzone";
 import { hoursLabel, TimesheetTable } from "../components/timesheet-table";
 import { WorkHoursSection } from "../components/work-hours-section";
 import { dayLabel, plural } from "../format";
@@ -291,6 +292,16 @@ export function TimesheetsPageClient() {
         Sent to the client
       </h2>
 
+      <TimesheetDropzone
+        records={sorted}
+        invoices={invoiceRows}
+        clients={clients}
+        today={today}
+        onLogged={(record) =>
+          setRecords((current) => [...(current ?? []), record])
+        }
+      />
+
       <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           icon={Send}
@@ -397,7 +408,7 @@ export function TimesheetsPageClient() {
       {sorted.length === 0 ? (
         <EmptyCard
           title="No timesheet logged yet"
-          text="Each time you send a timesheet to a client, log it here: the month, the hours, the day it went out and who received it."
+          text="Each time you send a timesheet to a client, drop its PDF above. It is logged with the month, the hours and today as the day it went out."
         />
       ) : (
         <TimesheetTable

@@ -54,10 +54,19 @@ export const timesheetRecordInputSchema = z.object({
   note: optionalText(500),
 });
 
+/** The biggest timesheet PDF that is kept with an entry. */
+export const MAX_TIMESHEET_FILE_BYTES = 3_000_000;
+
 export const timesheetRecordSchema = timesheetRecordInputSchema.extend({
   id: z.string().min(1).max(100),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Set when the entry was made by dropping a PDF: its name and SHA-256. */
+  fileName: z.string().max(200).optional(),
+  fileHash: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 
 export const timesheetRecordsSchema = z.array(timesheetRecordSchema);
