@@ -14,17 +14,25 @@ const PAD = { top: 16, right: 64, bottom: 26, left: 40 };
  */
 export function MonthGoalChart({
   data,
+  previous,
   months,
   onSelect,
 }: {
   data: WorkMonth;
+  /** The month before, drawn for comparison; null when nothing was worked. */
+  previous: WorkMonth | null;
   months: string[];
   onSelect: (month: string) => void;
 }) {
   const showsForecast = data.isCurrent && data.elapsedDays < data.days;
+  const before = previous?.running.slice(0, data.days) ?? [];
   const peak =
-    Math.max(data.target.max, data.hours, showsForecast ? data.projected : 0) *
-    1.05;
+    Math.max(
+      data.target.max,
+      data.hours,
+      showsForecast ? data.projected : 0,
+      ...before,
+    ) * 1.05;
   const x = (day: number) =>
     PAD.left + (day / data.days) * (WIDTH - PAD.left - PAD.right);
   const y = (hours: number) =>
@@ -36,9 +44,15 @@ export function MonthGoalChart({
   );
   const dayOf = (day: number) =>
     `${data.month}-${String(day).padStart(2, "0")}`;
-  const line = `M${x(0)},${y(0)}${data.running
-    .map((hours, index) => `L${x(index + 1)},${y(hours)}`)
-    .join("")}`;
+  const path = (running: number[]) =>
+    `M${x(0)},${y(0)}${running
+      .map((hours, index) => `L${x(index + 1)},${y(hours)}`)
+      .join("")}`;
+  // Both months up to the same day, so a running month compares fairly
+  const sameDay = data.isCurrent
+    ? (before[Math.min(data.elapsedDays, before.length) - 1] ?? 0)
+    : (previous?.hours ?? 0);
+  const difference = data.hours - sameDay;
   const end = data.days;
 
   return (
@@ -67,10 +81,29 @@ export function MonthGoalChart({
         </SelectNative>
       </div>
 
+      {previous && data.elapsedDays > 0 ? (
+        <p className="mt-3 text-[13.5px] text-ink-muted" data-compare>
+          <strong className="tabular font-semibold text-ink">
+            {hoursLabel(Math.abs(difference))} h{" "}
+            {difference < 0 ? "less" : "more"}
+          </strong>{" "}
+          than in {monthName(previous.month)}
+          {data.isCurrent
+            ? ` by day ${data.elapsedDays} (${hoursLabel(sameDay)} h then)`
+            : ` (${hoursLabel(previous.hours)} h)`}
+        </p>
+      ) : null}
+
       <ul className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-ink-soft">
         <li className="flex items-center gap-1.5">
           <span className="h-0.5 w-4 rounded bg-brand" /> Worked
         </li>
+        {previous ? (
+          <li className="flex items-center gap-1.5">
+            <span className="h-0.5 w-4 rounded bg-ink-soft" />
+            {monthName(previous.month)}
+          </li>
+        ) : null}
         {showsForecast ? (
           <li className="flex items-center gap-1.5">
             <span className="h-0 w-4 border-t-2 border-dashed border-brand-300" />
@@ -136,6 +169,15 @@ export function MonthGoalChart({
             </text>
           ))}
 
+          {previous ? (
+            <path
+              d={path(before)}
+              fill="none"
+              stroke="#6B7086"
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+            />
+          ) : null}
           {showsForecast ? (
             <line
               x1={x(data.elapsedDays)}
@@ -148,7 +190,7 @@ export function MonthGoalChart({
             />
           ) : null}
           <path
-            d={line}
+            d={path(data.running)}
             fill="none"
             stroke="#5B6CF2"
             strokeWidth="2.25"
@@ -183,7 +225,7 @@ export function MonthGoalChart({
               height={HEIGHT - PAD.top - PAD.bottom}
               className="fill-transparent hover:fill-ink/5"
             >
-              <title>{`${dayLabel(dayOf(index + 1))}: ${hoursLabel(hours)} h so far · on track from ${hoursLabel((data.goal.min / 7) * (index + 1))} to ${hoursLabel((data.goal.max / 7) * (index + 1))} h`}</title>
+              <title>{`${dayLabel(dayOf(index + 1))}: ${hoursLabel(hours)} h so far${previous ? ` · ${hoursLabel(before[index] ?? previous.hours)} h the month before` : ""} · on track from ${hoursLabel((data.goal.min / 7) * (index + 1))} to ${hoursLabel((data.goal.max / 7) * (index + 1))} h`}</title>
             </rect>
           ))}
         </svg>

@@ -1,11 +1,14 @@
 import type { WorkEntry, WorkHours } from "@/app/schema/work-hours";
 import { describe, expect, it } from "vitest";
 import {
+  addMonths,
   entryHours,
+  forecastMonths,
   goalFor,
   mergeEntries,
   mondayOf,
   parseSheetRows,
+  weeklyRate,
   workMonth,
   workWeeks,
 } from "../work-hours";
@@ -142,5 +145,61 @@ describe("mergeEntries", () => {
       ["2026-12-05", 6],
       ["2026-12-09", 3],
     ]);
+  });
+});
+
+describe("weeklyRate", () => {
+  it("counts the first month from the first entry", () => {
+    const data = book([entry("2026-07-25", 4), entry("2026-08-03", 31)]);
+
+    expect(weeklyRate(data, "2026-07", "2026-12-14")).toBe(4);
+    expect(weeklyRate(data, "2026-08", "2026-12-14")).toBe(7);
+    expect(weeklyRate(data, "2027-01", "2026-12-14")).toBeNull();
+  });
+});
+
+describe("forecastMonths", () => {
+  it("carries the average on, with the slowest and busiest four weeks", () => {
+    // Mondays: four weeks of 7 hours, then four of 14; this week is left out
+    const forecast = forecastMonths(
+      book([
+        ...["2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09"].map((day) =>
+          entry(day, 7),
+        ),
+        ...["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"].map((day) =>
+          entry(day, 14),
+        ),
+        entry("2026-12-14", 20),
+      ]),
+      "2026-12-15",
+    );
+
+    expect(forecast).toMatchObject({
+      weeks: 8,
+      average: 10.5,
+      low: 7,
+      high: 14,
+    });
+    expect(forecast?.months.map(({ month }) => month)).toEqual([
+      "2027-01",
+      "2027-02",
+      "2027-03",
+    ]);
+    expect(forecast?.months[1]).toMatchObject({
+      hours: 42,
+      low: 28,
+      high: 56,
+      target: { min: 40, max: 60 },
+    });
+  });
+
+  it("gives nothing before four weeks are finished", () => {
+    expect(
+      forecastMonths(book([entry("2026-12-01", 7)]), "2026-12-15"),
+    ).toBeNull();
+  });
+
+  it("steps months across a year", () => {
+    expect(addMonths("2026-01", -1)).toBe("2025-12");
   });
 });

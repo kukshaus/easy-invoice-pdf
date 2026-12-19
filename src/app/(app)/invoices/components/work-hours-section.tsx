@@ -9,7 +9,10 @@ import type { WorkHours } from "@/app/schema/work-hours";
 import { Button } from "@/components/ui/button";
 import { monthName } from "@/lib/timesheet-log";
 import {
+  addMonths,
+  forecastMonths,
   monthsWithWork,
+  weeklyRate,
   workMonth,
   workWeeks,
   type GoalStatus,
@@ -23,8 +26,9 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { dayLabel } from "../format";
+import { dayLabel, monthLabel } from "../format";
 import { KpiCard, type Tone } from "./kpi-card";
+import { MonthForecast } from "./month-forecast";
 import { MonthGoalChart } from "./month-goal-chart";
 import { EmptyCard } from "./page-header";
 import { hoursLabel } from "./timesheet-table";
@@ -119,7 +123,8 @@ export function WorkHoursSection({ today }: { today: string }) {
   const finished = weeks.filter(({ isCurrent }) => !isCurrent);
   const thisMonth = workMonth(data, today.slice(0, 7), today);
   const months = monthsWithWork(data, today);
-  const firstDay = data.entries[0]?.date ?? today;
+  const forecast = forecastMonths(data, today);
+  const monthBefore = addMonths(chosenMonth, -1);
   const lastDay = data.entries[data.entries.length - 1]?.date;
 
   return (
@@ -249,6 +254,11 @@ export function WorkHoursSection({ today }: { today: string }) {
             <div className="min-w-0 xl:col-span-2">
               <MonthGoalChart
                 data={workMonth(data, chosenMonth, today)}
+                previous={
+                  months.includes(monthBefore)
+                    ? workMonth(data, monthBefore, today)
+                    : null
+                }
                 months={months}
                 onSelect={setChosenMonth}
               />
@@ -261,29 +271,37 @@ export function WorkHoursSection({ today }: { today: string }) {
                     <th className="pb-2 font-medium">Month</th>
                     <th className="pb-2 text-right font-medium">Hours</th>
                     <th className="pb-2 text-right font-medium">Per week</th>
+                    <th className="pb-2 text-right font-medium">Change</th>
                     <th className="pb-2 text-right font-medium">Goal</th>
                   </tr>
                 </thead>
                 <tbody>
                   {months.map((month) => {
                     const item = workMonth(data, month, today);
-                    // The first month counts from the first day worked
-                    const days = firstDay.startsWith(month)
-                      ? item.elapsedDays - Number(firstDay.slice(8)) + 1
-                      : item.elapsedDays;
+                    const rate = weeklyRate(data, month, today);
+                    const rateBefore = months.includes(addMonths(month, -1))
+                      ? weeklyRate(data, addMonths(month, -1), today)
+                      : null;
+                    const change =
+                      rate !== null && rateBefore !== null
+                        ? Math.round((rate - rateBefore) * 10) / 10
+                        : null;
 
                     return (
                       <tr key={month} className="border-t border-line-soft">
                         <td className="py-2 font-semibold text-ink">
-                          {monthName(month)}
+                          {monthLabel(month)} {month.slice(0, 4)}
                         </td>
                         <td className="tabular py-2 text-right text-ink">
                           {hoursLabel(item.hours)}
                         </td>
                         <td className="tabular py-2 text-right text-ink">
-                          {days > 0
-                            ? ((item.hours / days) * 7).toFixed(1)
-                            : "—"}
+                          {rate === null ? "—" : rate.toFixed(1)}
+                        </td>
+                        <td className="tabular py-2 text-right text-ink">
+                          {change === null
+                            ? "—"
+                            : `${change > 0 ? "+" : change < 0 ? "−" : "±"}${Math.abs(change).toFixed(1)}`}
                         </td>
                         <td className="tabular py-2 text-right text-ink-soft">
                           {item.goal.min}–{item.goal.max}
@@ -293,8 +311,22 @@ export function WorkHoursSection({ today }: { today: string }) {
                   })}
                 </tbody>
               </table>
+              <p className="mt-3 text-[12px] text-ink-soft">
+                Change is in hours per week against the month before, so a
+                running month compares fairly.
+              </p>
             </section>
           </div>
+
+          {forecast ? (
+            <MonthForecast
+              past={months
+                .slice(0, 6)
+                .reverse()
+                .map((month) => workMonth(data, month, today))}
+              forecast={forecast}
+            />
+          ) : null}
         </>
       )}
 
