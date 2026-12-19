@@ -11,6 +11,7 @@ import {
   History,
   Info,
   LayoutDashboard,
+  PiggyBank,
   ReceiptText,
   type LucideIcon,
 } from "lucide-react";
@@ -37,6 +38,12 @@ const VIEWS: RailLink[] = [
     label: "Timesheets",
     icon: CalendarCheck,
     isActive: (pathname) => pathname.startsWith("/invoices/timesheets"),
+  },
+  {
+    href: "/invoices/costs",
+    label: "Costs and margin",
+    icon: PiggyBank,
+    isActive: (pathname) => pathname.startsWith("/invoices/costs"),
   },
   {
     href: "/invoices/approvals",

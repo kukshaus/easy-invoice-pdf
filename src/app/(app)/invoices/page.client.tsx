@@ -45,6 +45,7 @@ import { Insights } from "./components/insights";
 import { InvoiceTable } from "./components/invoice-table";
 import { DashboardKpis } from "./components/dashboard-kpis";
 import { MarkPaidDialog } from "./components/mark-paid-dialog";
+import { MarginStrip } from "./components/margin-strip";
 import { MonthChart } from "./components/month-chart";
 import { PageHeader } from "./components/page-header";
 import { downloadLedgerCsv } from "./export-csv";
@@ -348,6 +349,8 @@ export function InvoicesPageClient() {
               year={year}
               onShowStatus={showStatus}
             />
+
+            <MarginStrip invoices={invoices} today={today} />
 
             <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_372px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
               <div className="min-w-0">
