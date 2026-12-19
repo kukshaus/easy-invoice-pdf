@@ -58,6 +58,17 @@ describe("parseSheetRows", () => {
   });
 });
 
+describe("parseSheetRows with mistakes", () => {
+  it("lists impossible rows and keeps the good ones", () => {
+    const { entries, unreadable } = parseSheetRows(
+      "Mo. 31.02.2026\t09:00\t10:00\t1,0\tA\nDi. 01.12.2026\t09:00\t09:00\t0,0\tB\nMi. 02.12.2026\t09:00\t10:00\t1,0\tC",
+    );
+
+    expect(entries.map(({ date }) => date)).toEqual(["2026-12-02"]);
+    expect(unreadable).toHaveLength(2);
+  });
+});
+
 describe("entryHours", () => {
   it("handles midnight and lets a stated figure with a break win", () => {
     expect(entryHours("22:30", "00:30")).toBe(2);
@@ -181,16 +192,43 @@ describe("forecastMonths", () => {
       high: 14,
     });
     expect(forecast?.months.map(({ month }) => month)).toEqual([
+      "2026-12",
       "2027-01",
       "2027-02",
       "2027-03",
     ]);
-    expect(forecast?.months[1]).toMatchObject({
+    // 34 h entered in December, then 17 days at 10.5 h a week
+    expect(forecast?.months[0]).toMatchObject({ worked: 34, hours: 59.5 });
+    expect(forecast?.months[2]).toMatchObject({
       hours: 42,
       low: 28,
       high: 56,
       target: { min: 40, max: 60 },
     });
+  });
+
+  it("treats days after the last entry as not entered, not as 0 hours", () => {
+    const entries = [
+      "2026-11-02",
+      "2026-11-09",
+      "2026-11-16",
+      "2026-11-23",
+    ].map((day) => entry(day, 7));
+    const early = forecastMonths(book(entries), "2026-11-30");
+    const late = forecastMonths(book(entries), "2027-01-20");
+
+    expect(early?.average).toBe(7);
+    expect(late?.average).toBe(7);
+    expect(late?.months[0]).toMatchObject({ month: "2026-11", hours: 35 });
+    expect(late?.months[late.months.length - 1].month).toBe("2027-04");
+
+    // The next entry turns the weeks in between into real weeks off
+    const back = forecastMonths(
+      book([...entries, entry("2027-01-11", 7)]),
+      "2027-01-20",
+    );
+
+    expect(back?.average).toBeLessThan(7);
   });
 
   it("gives nothing before four weeks are finished", () => {

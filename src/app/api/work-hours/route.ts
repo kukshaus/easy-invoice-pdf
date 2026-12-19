@@ -2,6 +2,8 @@ import { workEntriesSchema } from "@/app/schema/work-hours";
 import { checkInMemoryRateLimit } from "@/lib/in-memory-rate-limit";
 import { isValidAccessKey } from "@/lib/invoice-access-key";
 import {
+  SuspiciousSheetError,
+  syncWholeSheet,
   syncWorkEntries,
   TooManyWorkEntriesError,
 } from "@/lib/work-hours-store";
@@ -10,12 +12,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 /**
- * Takes over worked entries from the Google Sheet, sent by the MCP server in
- * `src/mcp`. Same access key as /api/saved-invoices, as a Bearer token.
+ * Takes over worked entries from the Google Sheet: either `entries` from the
+ * MCP server in `src/mcp`, or `sheet`, all rows of all months as
+ * tab-separated text, from scripts/sheet-sync.gs. Same access key as
+ * /api/saved-invoices, as a Bearer token.
  */
 export const dynamic = "force-dynamic";
 
-const bodySchema = z.object({ entries: workEntriesSchema });
+const bodySchema = z.union([
+  z.object({ entries: workEntriesSchema }),
+  z.object({ sheet: z.string().min(1).max(5_000_000) }),
+]);
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, {
@@ -62,12 +69,25 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if ("sheet" in parsed.data) {
+      const { entries, skipped } = await syncWholeSheet(
+        accessKey,
+        parsed.data.sheet,
+      );
+
+      return json({ stored: entries.length, total: entries.length, skipped });
+    }
+
     const { entries } = await syncWorkEntries(accessKey, parsed.data.entries);
 
     return json({ stored: parsed.data.entries.length, total: entries.length });
   } catch (error) {
     if (error instanceof TooManyWorkEntriesError) {
       return json({ error: error.message }, 413);
+    }
+
+    if (error instanceof SuspiciousSheetError) {
+      return json({ error: error.message }, 409);
     }
 
     Sentry.captureException(error);

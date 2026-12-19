@@ -6,7 +6,7 @@ import {
   type WorkHours,
 } from "@/app/schema/work-hours";
 import { isValidAccessKey } from "@/lib/invoice-access-key";
-import { mergeEntries } from "@/lib/work-hours";
+import { mergeEntries, parseSheetRows } from "@/lib/work-hours";
 import * as Sentry from "@sentry/nextjs";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -102,6 +102,41 @@ export async function syncWorkEntries(accessKey: string, entries: WorkEntry[]) {
     return {
       ...current,
       entries: merged,
+      syncedAt: new Date().toISOString(),
+    };
+  });
+}
+
+export class SuspiciousSheetError extends Error {
+  constructor() {
+    super(
+      "The sheet holds less than half of the stored entries. Nothing was changed.",
+    );
+    this.name = "SuspiciousSheetError";
+  }
+}
+
+/**
+ * Makes the stored entries the same as the whole sheet. A sheet that has
+ * suddenly lost most of its rows is refused: more likely a failed read or a
+ * deleted tab than a correction.
+ */
+export async function syncWholeSheet(accessKey: string, rows: string) {
+  const { entries, unreadable } = parseSheetRows(rows);
+
+  if (entries.length > MAX_WORK_ENTRIES_PER_KEY) {
+    throw new TooManyWorkEntriesError();
+  }
+
+  return update(accessKey, (current) => {
+    if (entries.length === 0 || entries.length * 2 < current.entries.length) {
+      throw new SuspiciousSheetError();
+    }
+
+    return {
+      ...current,
+      entries: mergeEntries([], entries),
+      skipped: unreadable.slice(0, 20).map((row) => row.slice(0, 200)),
       syncedAt: new Date().toISOString(),
     };
   });

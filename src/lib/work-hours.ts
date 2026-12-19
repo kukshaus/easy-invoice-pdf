@@ -1,4 +1,9 @@
-import type { WeeklyGoal, WorkEntry, WorkHours } from "@/app/schema/work-hours";
+import {
+  workEntrySchema,
+  type WeeklyGoal,
+  type WorkEntry,
+  type WorkHours,
+} from "@/app/schema/work-hours";
 
 /**
  * Worked hours against a weekly goal, with no React and no I/O. Days are
@@ -221,7 +226,7 @@ const ROW =
 const TIMES =
   /^\s*(\d{1,2}:\d{2})(?::\d{2})?\s+(\d{1,2}:\d{2})(?::\d{2})?(?:\s+(\d{1,2}(?:[.,]\d+)?)(?=\s|$))?\s*(.*)$/;
 
-/** Reads rows copied from the sheet. Rows with a date but no times are listed. */
+/** Reads rows of the sheet. Rows with a date that cannot be used are listed. */
 export function parseSheetRows(text: string) {
   const entries: WorkEntry[] = [];
   const unreadable: string[] = [];
@@ -246,7 +251,7 @@ export function parseSheetRows(text: string) {
     const start = times[1].padStart(5, "0");
     const end = times[2].padStart(5, "0");
 
-    entries.push({
+    const entry = workEntrySchema.safeParse({
       date,
       start,
       end,
@@ -257,6 +262,12 @@ export function parseSheetRows(text: string) {
       ),
       description: times[4].replace(/^"|"$/g, "").trim().slice(0, 1500),
     });
+
+    if (entry.success) {
+      entries.push(entry.data);
+    } else {
+      unreadable.push(line.trim());
+    }
   }
 
   return { entries, unreadable };
@@ -286,6 +297,8 @@ export function weeklyRate(data: WorkHours, month: string, today: string) {
 
 export interface MonthForecast {
   month: string;
+  /** Hours entered already; the rest of `hours` is predicted. */
+  worked: number;
   hours: number;
   low: number;
   high: number;
@@ -299,6 +312,7 @@ export interface Forecast {
   average: number;
   low: number;
   high: number;
+  /** From the month of the last entry to `count` months after the current one. */
   months: MonthForecast[];
 }
 
@@ -306,8 +320,10 @@ const FORECAST_WEEKS = 12;
 const RANGE_WEEKS = 4;
 
 /**
- * The next `count` months if the recent average goes on. It deliberately does
- * not draw a trend: a few uneven months are too little to tell one from chance.
+ * Entered hours, plus the recent weekly average for every day after the last
+ * entry. Days after it count as not entered yet, not as 0 hours; a real break
+ * starts to count with the first entry after it. There is deliberately no
+ * trend: a few uneven months are too little to tell one from chance.
  * Null until there are enough finished weeks.
  */
 export function forecastMonths(
@@ -315,11 +331,24 @@ export function forecastMonths(
   today: string,
   count = 3,
 ): Forecast | null {
-  const hours = workWeeks(data, today, FORECAST_WEEKS + 1)
-    .filter((week) => !week.isCurrent)
+  const lastEntry = data.entries
+    .map((entry) => entry.date)
+    .filter((date) => date <= today)
+    .sort()
+    .pop();
+
+  if (!lastEntry) {
+    return null;
+  }
+
+  const gapWeeks =
+    (toTime(mondayOf(today)) - toTime(mondayOf(lastEntry))) / (7 * DAY_MS);
+  const hours = workWeeks(data, today, FORECAST_WEEKS + 1 + gapWeeks)
+    .filter((week) => !week.isCurrent && week.monday <= lastEntry)
+    .slice(-FORECAST_WEEKS)
     .map((week) => week.hours);
 
-  if (data.entries.length === 0 || hours.length < RANGE_WEEKS) {
+  if (hours.length < RANGE_WEEKS) {
     return null;
   }
 
@@ -331,23 +360,35 @@ export function forecastMonths(
   const average = mean(hours);
   const low = Math.min(...stretches);
   const high = Math.max(...stretches);
+  const months: MonthForecast[] = [];
+  const end = addMonths(today.slice(0, 7), count);
+
+  for (
+    let month = lastEntry.slice(0, 7);
+    month <= end;
+    month = addMonths(month, 1)
+  ) {
+    const item = workMonth(data, month, today);
+    const entered = lastEntry.startsWith(month)
+      ? Number(lastEntry.slice(8))
+      : 0;
+    const weeks = (item.days - entered) / 7;
+
+    months.push({
+      month,
+      worked: item.hours,
+      hours: round2(item.hours + average * weeks),
+      low: round2(item.hours + low * weeks),
+      high: round2(item.hours + high * weeks),
+      target: item.target,
+    });
+  }
 
   return {
     weeks: hours.length,
     average: round2(average),
     low: round2(low),
     high: round2(high),
-    months: Array.from({ length: count }, (_, index) => {
-      const month = addMonths(today.slice(0, 7), index + 1);
-      const weeks = daysInMonth(month) / 7;
-
-      return {
-        month,
-        hours: round2(average * weeks),
-        low: round2(low * weeks),
-        high: round2(high * weeks),
-        target: workMonth(data, month, today).target,
-      };
-    }),
+    months,
   };
 }

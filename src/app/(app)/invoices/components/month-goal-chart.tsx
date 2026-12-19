@@ -107,7 +107,7 @@ export function MonthGoalChart({
         {showsForecast ? (
           <li className="flex items-center gap-1.5">
             <span className="h-0 w-4 border-t-2 border-dashed border-brand-300" />
-            At this pace
+            Expected
           </li>
         ) : null}
         <li className="flex items-center gap-1.5">

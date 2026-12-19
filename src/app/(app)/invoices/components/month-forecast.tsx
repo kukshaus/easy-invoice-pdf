@@ -12,7 +12,7 @@ export function MonthForecast({
   past,
   forecast,
 }: {
-  /** Oldest first, ending with the running month. */
+  /** Finished months, oldest first. */
   past: WorkMonth[];
   forecast: Forecast;
 }) {
@@ -20,18 +20,16 @@ export function MonthForecast({
     ...past.map((item) => ({
       month: item.month,
       worked: item.hours,
-      total: item.isCurrent ? Math.max(item.projected, item.hours) : item.hours,
+      total: item.hours,
       target: item.target,
       range: null,
-      isOpen: item.isCurrent,
     })),
     ...forecast.months.map((item) => ({
       month: item.month,
-      worked: 0,
+      worked: item.worked,
       total: item.hours,
       target: item.target,
       range: { low: item.low, high: item.high },
-      isOpen: true,
     })),
   ];
   const peak =
@@ -46,15 +44,14 @@ export function MonthForecast({
     <section className="card mt-4 p-5" data-section="forecast">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl">
-          <h2 className="text-[16px] font-semibold text-ink">
-            Next months, if you go on like this
-          </h2>
+          <h2 className="text-[16px] font-semibold text-ink">Forecast</h2>
           <p className="mt-0.5 text-pretty text-[12.5px] text-ink-soft">
-            Based on {hoursLabel(forecast.average)} h a week, your average over
-            the last {forecast.weeks} finished weeks. The range uses your
-            slowest and busiest four weeks in a row ({hoursLabel(forecast.low)}{" "}
-            and {hoursLabel(forecast.high)} h a week). Holidays are not known
-            here.
+            What you have entered, plus {hoursLabel(forecast.average)} h a week
+            for every day after your last entry: your average over the last{" "}
+            {forecast.weeks} finished weeks. It recalculates with each entry.
+            The range uses your slowest and busiest four weeks in a row (
+            {hoursLabel(forecast.low)} and {hoursLabel(forecast.high)} h a
+            week). Holidays are not known here.
           </p>
         </div>
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-ink-soft">
@@ -83,10 +80,8 @@ export function MonthForecast({
               className="flex min-w-0 flex-1 flex-col"
               title={`${monthName(bar.month)}: ${
                 bar.range
-                  ? `about ${Math.round(bar.total)} h predicted, ${Math.round(bar.range.low)} to ${Math.round(bar.range.high)} h`
-                  : bar.isOpen
-                    ? `${hoursLabel(bar.worked)} h worked, ${Math.round(bar.total)} h at this pace`
-                    : `${hoursLabel(bar.worked)} h worked`
+                  ? `${hoursLabel(bar.worked)} h worked, about ${Math.round(bar.total)} h expected, ${Math.round(bar.range.low)} to ${Math.round(bar.range.high)} h`
+                  : `${hoursLabel(bar.worked)} h worked`
               } · goal ${Math.round(bar.target.min)}–${Math.round(bar.target.max)} h`}
             >
               <span className="relative block w-full flex-1 border-b border-line-strong">
@@ -97,7 +92,7 @@ export function MonthForecast({
                     height: share(bar.target.max - bar.target.min),
                   }}
                 />
-                {bar.isOpen ? (
+                {bar.range ? (
                   <span
                     className="stripes absolute bottom-0 left-1/2 w-9 -translate-x-1/2 rounded-t-[4px] border border-b-0 border-brand-300"
                     style={{ height: share(bar.total) }}
@@ -122,7 +117,7 @@ export function MonthForecast({
                   className="tabular absolute inset-x-0 pb-1 text-center text-[12px] font-semibold text-ink"
                   style={{ bottom: share(bar.range?.high ?? bar.total) }}
                 >
-                  {bar.isOpen ? "~" : ""}
+                  {bar.range ? "~" : ""}
                   {Math.round(bar.total)}
                 </span>
               </span>
@@ -137,9 +132,7 @@ export function MonthForecast({
               <span className="tabular block text-center text-[11.5px] text-ink-soft">
                 {bar.range
                   ? `${Math.round(bar.range.low)}–${Math.round(bar.range.high)} h`
-                  : bar.isOpen
-                    ? `${Math.round(bar.worked)} h so far`
-                    : "\u00a0"}
+                  : "\u00a0"}
               </span>
             </li>
           ))}

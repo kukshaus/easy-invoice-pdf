@@ -49,6 +49,8 @@ export const workHoursSchema = z.object({
   goals: z.record(goalMonthSchema, weeklyGoalSchema),
   /** When entries were last taken over from the sheet. */
   syncedAt: z.string().nullable(),
+  /** Rows of the last automatic sync that have a date but could not be used. */
+  skipped: z.array(z.string()).optional(),
 });
 
 export type WorkEntry = z.infer<typeof workEntrySchema>;

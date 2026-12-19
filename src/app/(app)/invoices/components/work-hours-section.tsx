@@ -16,6 +16,7 @@ import {
   workMonth,
   workWeeks,
   type GoalStatus,
+  type WorkMonth,
 } from "@/lib/work-hours";
 import {
   CalendarDays,
@@ -124,6 +125,13 @@ export function WorkHoursSection({ today }: { today: string }) {
   const thisMonth = workMonth(data, today.slice(0, 7), today);
   const months = monthsWithWork(data, today);
   const forecast = forecastMonths(data, today);
+  // The forecast knows the usual week; the plain pace is only a fallback
+  const withForecast = (item: WorkMonth): WorkMonth => ({
+    ...item,
+    projected:
+      forecast?.months.find(({ month }) => month === item.month)?.hours ??
+      item.projected,
+  });
   const monthBefore = addMonths(chosenMonth, -1);
   const lastDay = data.entries[data.entries.length - 1]?.date;
 
@@ -164,6 +172,13 @@ export function WorkHoursSection({ today }: { today: string }) {
         </Button>
       </div>
 
+      {data.skipped?.length ? (
+        <p className="mt-4 rounded-[14px] border border-warn-line bg-warn-tint p-4 text-[13px] text-warn">
+          Not counted, because the start or finish time is missing or wrong in
+          the sheet: {data.skipped.join(" · ")}
+        </p>
+      ) : null}
+
       {data.entries.length === 0 ? (
         <EmptyCard
           title="No hours yet"
@@ -201,8 +216,8 @@ export function WorkHoursSection({ today }: { today: string }) {
             <KpiCard
               icon={TrendingUp}
               tone="teal"
-              label="Month end at this pace"
-              value={`${Math.round(thisMonth.projected)} h`}
+              label="Expected at month end"
+              value={`${Math.round(withForecast(thisMonth).projected)} h`}
               rows={[
                 {
                   label: "Goal for the month",
@@ -253,7 +268,7 @@ export function WorkHoursSection({ today }: { today: string }) {
           <div className="mt-4 grid gap-4 xl:grid-cols-3">
             <div className="min-w-0 xl:col-span-2">
               <MonthGoalChart
-                data={workMonth(data, chosenMonth, today)}
+                data={withForecast(workMonth(data, chosenMonth, today))}
                 previous={
                   months.includes(monthBefore)
                     ? workMonth(data, monthBefore, today)
@@ -321,7 +336,8 @@ export function WorkHoursSection({ today }: { today: string }) {
           {forecast ? (
             <MonthForecast
               past={months
-                .slice(0, 6)
+                .filter((month) => month < forecast.months[0].month)
+                .slice(0, 5)
                 .reverse()
                 .map((month) => workMonth(data, month, today))}
               forecast={forecast}
