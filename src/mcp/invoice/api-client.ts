@@ -3,18 +3,21 @@ import {
   savedInvoicesSchema,
   type SavedInvoice,
 } from "@/app/schema/saved-invoice";
+import type { WorkEntry } from "@/app/schema/work-hours";
 import { requireApp, type McpConfig } from "../config";
 
-/** Talks to the invoice app's /api/saved-invoices with the access key */
+/** Talks to the invoice app's API with the access key */
 
 const ENDPOINT = "/api/saved-invoices";
+const HOURS_ENDPOINT = "/api/work-hours";
 
 async function call(
   config: McpConfig,
   init: { method: "GET" | "POST"; body?: unknown },
+  endpoint = ENDPOINT,
 ): Promise<unknown> {
   const { appUrl, accessKey } = requireApp(config);
-  const url = `${appUrl}${ENDPOINT}`;
+  const url = `${appUrl}${endpoint}`;
   let response: Response;
 
   try {
@@ -35,7 +38,7 @@ async function call(
 
   if (response.status === 404) {
     throw new Error(
-      `${url} does not exist. The app at ${appUrl} is running a version without the saved-invoices API: deploy the current main branch.`,
+      `${url} does not exist. The app at ${appUrl} is running a version without this API: deploy the current main branch.`,
     );
   }
 
@@ -88,4 +91,15 @@ export async function saveInvoice(
     method: "POST",
     body: { invoice },
   })) as { id: string; version: number; created: boolean };
+}
+
+export async function syncHours(
+  config: McpConfig,
+  entries: WorkEntry[],
+): Promise<{ stored: number; total: number }> {
+  return (await call(
+    config,
+    { method: "POST", body: { entries } },
+    HOURS_ENDPOINT,
+  )) as { stored: number; total: number };
 }

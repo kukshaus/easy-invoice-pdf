@@ -1,7 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { entriesWindow, entryHours } from "@/lib/work-hours";
 import { loadConfig } from "./config";
+import { syncHours } from "./invoice/api-client";
 import {
   listInvoices,
   prepareInvoice,
@@ -19,7 +21,9 @@ When the user shares screenshots or a list of worked times and asks for a timesh
 
 The invoice copies seller, buyer, rate, notes and layout from the most recent saved invoice; only number, dates, hours and period change. It is stored in the invoice app's saved list and written as a PDF.
 Existing files and existing invoice numbers are never replaced unless overwrite is true: ask the user before setting it. Use dryRun: true to preview without storing anything.
-Dates are YYYY-MM-DD, times HH:MM in 24h. Hours come from start and end; pass "hours" on a row only when the source shows a different figure (e.g. a break).`;
+Dates are YYYY-MM-DD, times HH:MM in 24h. Hours come from start and end; pass "hours" on a row only when the source shows a different figure (e.g. a break).
+
+The app's Timesheets page shows worked hours against a weekly goal. Its entries come from the user's working-hours Google Sheet: after adding or changing rows there, call sync_hours with every row of that month's tab.`;
 
 const date = z
   .string()
@@ -374,6 +378,52 @@ export function createServer() {
         return ok(
           `${describeTimesheet(result.timesheet)}\n\n${describeInvoice(result.invoice)}`,
           result,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "sync_hours",
+    {
+      title: "Sync worked hours",
+      description:
+        "Stores worked-time rows from the working-hours sheet in the invoice app, for the weekly goal charts. Everything stored between the first and last date sent is replaced, so always send all rows of that span.",
+      inputSchema: { entries: timesheetInput.entries },
+      outputSchema: {
+        stored: z.number(),
+        total: z.number(),
+        hours: z.number(),
+        from: z.string(),
+        to: z.string(),
+      },
+      annotations: {
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    ({ entries }) =>
+      guarded(async () => {
+        const rows = entries.map((entry) => {
+          const start = entry.start.trim().padStart(5, "0");
+          const end = entry.end.trim().padStart(5, "0");
+
+          return {
+            date: entry.date,
+            start,
+            end,
+            hours: entryHours(start, end, entry.hours),
+            description: entry.description,
+          };
+        });
+        const saved = await syncHours(await loadConfig(), rows);
+        const { from, to } = entriesWindow(rows);
+        const hours =
+          Math.round(rows.reduce((sum, row) => sum + row.hours, 0) * 100) / 100;
+
+        return ok(
+          `Stored ${saved.stored} entries, ${hours} h, ${from} to ${to}. ${saved.total} entries in the app.`,
+          { ...saved, hours, from, to },
         );
       }),
   );

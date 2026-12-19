@@ -43,6 +43,7 @@ import {
   type TimesheetDraft,
 } from "../components/timesheet-dialog";
 import { hoursLabel, TimesheetTable } from "../components/timesheet-table";
+import { WorkHoursSection } from "../components/work-hours-section";
 import { dayLabel, plural } from "../format";
 import { useInvoiceBook } from "../use-invoice-book";
 
@@ -283,6 +284,12 @@ export function TimesheetsPageClient() {
           {error}
         </p>
       ) : null}
+
+      <WorkHoursSection today={today} />
+
+      <h2 className="mt-8 text-[18px] font-bold tracking-[-0.02em] text-ink">
+        Sent to the client
+      </h2>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
