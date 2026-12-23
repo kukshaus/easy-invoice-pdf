@@ -1,0 +1,1 @@
+FROM ghcr.io/kukshaus/easy-invoice-pdf:d76f1b85501d106e846ea7305be12e6232bfddf5
