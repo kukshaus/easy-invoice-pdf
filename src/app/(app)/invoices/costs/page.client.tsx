@@ -18,7 +18,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { usdToEurCents } from "@/lib/fx";
 import { monthName } from "@/lib/timesheet-log";
 import { Clock, PiggyBank, Plus, Receipt, Wallet } from "lucide-react";
 import { useState } from "react";
@@ -35,7 +34,7 @@ import { KpiCard } from "../components/kpi-card";
 import { MarginChart, percent } from "../components/margin-chart";
 import { EmptyCard, PageHeader } from "../components/page-header";
 import { hoursLabel } from "../components/timesheet-table";
-import { money } from "../format";
+import { eurEstimate, money } from "../format";
 import { useInvoiceBook } from "../use-invoice-book";
 import { useMargin } from "../use-margin";
 
@@ -117,6 +116,8 @@ export function CostsPageClient() {
   const isForecast = shown.kind === "forecast";
   // The money arrives in euros; the figures themselves stay in dollars
   const hasEurEstimate = currency === "USD";
+  const leftInEur = eurEstimate(shown.left - shown.tax, currency, usdEur);
+  const earnedInEur = eurEstimate(shown.earned, currency, usdEur);
 
   return (
     <>
@@ -166,16 +167,15 @@ export function CostsPageClient() {
                 : "Left over, after tax"
             }
             value={money(shown.left - shown.tax, currency)}
-            sub={
-              hasEurEstimate && usdEur
-                ? `≈ ${money(usdToEurCents(shown.left - shown.tax, usdEur), "EUR")} · estimate`
-                : undefined
-            }
+            sub={leftInEur ? `${leftInEur} · estimate` : undefined}
             rows={[
               {
                 label: shown.kind === "worked" ? "Earned so far" : "Earned",
                 value: money(shown.earned, currency),
               },
+              ...(earnedInEur
+                ? [{ label: "Earned in EUR, estimate", value: earnedInEur }]
+                : []),
               book.taxPercent === null
                 ? {
                     label: "Tax",
