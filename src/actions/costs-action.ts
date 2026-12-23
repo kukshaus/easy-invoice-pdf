@@ -7,6 +7,7 @@ import {
   taxPercentSchema,
   type CostBook,
 } from "@/app/schema/costs";
+import type { FxRate } from "@/app/schema/fx-rates";
 import type { ExchangeRates } from "@/lib/costs";
 import {
   CostError,
@@ -16,7 +17,7 @@ import {
   saveCost,
   setTaxPercent,
 } from "@/lib/costs-store";
-import { getExchangeRates } from "@/lib/exchange-rates";
+import { getExchangeRates, getUsdEurRate } from "@/lib/exchange-rates";
 import { checkInMemoryRateLimit } from "@/lib/in-memory-rate-limit";
 import {
   generateAccessKey,
@@ -78,23 +79,24 @@ async function change(
 }
 
 export async function getCostsAction(): Promise<
-  CostsResult & { rates: ExchangeRates | null }
+  CostsResult & { rates: ExchangeRates | null; usdEur: FxRate | null }
 > {
   const accessKey = readAccessKey();
 
   if (!accessKey) {
-    return { ok: true, data: EMPTY_COST_BOOK, rates: null };
+    return { ok: true, data: EMPTY_COST_BOOK, rates: null, usdEur: null };
   }
 
   try {
-    const [data, rates] = await Promise.all([
+    const [data, rates, usdEur] = await Promise.all([
       readCosts(accessKey),
       getExchangeRates(),
+      getUsdEurRate(),
     ]);
 
-    return { ok: true, data, rates };
+    return { ok: true, data, rates, usdEur };
   } catch (error) {
-    return { ...toErrorResult(error), rates: null };
+    return { ...toErrorResult(error), rates: null, usdEur: null };
   }
 }
 

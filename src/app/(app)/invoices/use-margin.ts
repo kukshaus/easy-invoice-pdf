@@ -3,6 +3,7 @@
 import { getCostsAction } from "@/actions/costs-action";
 import { getWorkHoursAction } from "@/actions/work-hours-action";
 import type { CostBook } from "@/app/schema/costs";
+import type { FxRate } from "@/app/schema/fx-rates";
 import type { SavedInvoice } from "@/app/schema/saved-invoice";
 import type { WorkHours } from "@/app/schema/work-hours";
 import { marginBook, type ExchangeRates } from "@/lib/costs";
@@ -17,6 +18,7 @@ export function useMargin(invoices: SavedInvoice[], today: string) {
   const [book, setBook] = useState<CostBook | null>(null);
   const [work, setWork] = useState<WorkHours | null>(null);
   const [rates, setRates] = useState<ExchangeRates | null>(null);
+  const [usdEur, setUsdEur] = useState<FxRate | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export function useMargin(invoices: SavedInvoice[], today: string) {
       }
 
       setRates(costs.rates);
+      setUsdEur(costs.usdEur);
       setWork(hours.data);
       setBook(costs.data);
     };
@@ -60,5 +63,5 @@ export function useMargin(invoices: SavedInvoice[], today: string) {
     [book, work, ledger, rates, currency, today],
   );
 
-  return { book, setBook, rates, margin, currency, loadError };
+  return { book, setBook, rates, usdEur, margin, currency, loadError };
 }
