@@ -60,10 +60,10 @@ export function EurEstimateNote({ rate }: { rate: FxRate | null }) {
         several days old after a weekend or holiday.
       </p>
       <p className="mt-1.5">
-        The euro figure is what is left over (earned minus costs) at this market
-        rate. It is not a confirmed bank credit: the rate and fees of your bank
-        are not known here, so what arrives will differ. All other figures and
-        the invoices stay in USD.
+        The euro figures are what was earned and what is left over (earned minus
+        costs) at this market rate. Neither is a confirmed bank credit: the rate
+        and fees of your bank are not known here, so what arrives will differ.
+        All other figures and the invoices stay in USD.
       </p>
     </div>
   );

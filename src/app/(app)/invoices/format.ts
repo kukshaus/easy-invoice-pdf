@@ -1,3 +1,6 @@
+import type { FxRate } from "@/app/schema/fx-rates";
+import { usdToEurCents } from "@/lib/fx";
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** "$1,265.06". Falls back to the plain number for an unknown currency code. */
@@ -12,6 +15,21 @@ export function money(cents: number, currency: string) {
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency}`;
   }
+}
+
+/**
+ * "≈ €1,265.06": a dollar amount at the stored market rate. Null when the
+ * figures are not in dollars or no rate is stored, so nothing is shown rather
+ * than a wrong amount. Always an estimate, never what the bank credited.
+ */
+export function eurEstimate(
+  cents: number,
+  currency: string,
+  rate: FxRate | null,
+) {
+  return currency === "USD" && rate
+    ? `≈ ${money(usdToEurCents(cents, rate), "EUR")}`
+    : null;
 }
 
 /** "$1.3k" for chart labels and donut centres. */
