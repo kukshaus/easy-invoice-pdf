@@ -1,5 +1,5 @@
 import type { FxRate } from "@/app/schema/fx-rates";
-import { FX_PROVIDERS } from "@/lib/fx";
+import { FX_SOURCE, isCheckOverdue } from "@/lib/fx";
 import { dayLabel } from "../format";
 
 /** "23 Dec 2026, 11:25 CET" in the viewer's own timezone. */
@@ -31,8 +31,7 @@ export function EurEstimateNote({ rate }: { rate: FxRate | null }) {
     );
   }
 
-  const provider = FX_PROVIDERS[rate.provider];
-  const isDayOnly = rate.asOf.length === 10;
+  const isOverdue = isCheckOverdue(rate, Date.now());
 
   return (
     <div
@@ -46,16 +45,19 @@ export function EurEstimateNote({ rate }: { rate: FxRate | null }) {
         <span className="tabular font-semibold text-ink">
           1 USD = {rate.eurPerUsd.toFixed(4)} EUR
         </span>{" "}
-        · Source: {provider.name} · Rate from{" "}
-        {isDayOnly ? dayLabel(rate.asOf) : timeLabel(rate.asOf)} · Last checked{" "}
-        {timeLabel(rate.fetchedAt)}
+        · Source: {FX_SOURCE.name} · Rate from {dayLabel(rate.asOf)} · Last
+        checked {timeLabel(rate.fetchedAt)}
       </p>
+      {isOverdue ? (
+        <p className="mt-1.5 font-semibold text-warn">
+          The hourly check has not succeeded since then, so a newer rate may
+          exist.
+        </p>
+      ) : null}
       <p className="mt-1.5">
         The rate is checked every hour. The source publishes a new one{" "}
-        {provider.publishes}
-        {provider.isIntraday
-          ? "."
-          : ", so this is not an intraday rate and can be several days old after a weekend or holiday."}
+        {FX_SOURCE.publishes}, so this is not an intraday rate and can be
+        several days old after a weekend or holiday.
       </p>
       <p className="mt-1.5">
         The euro figure is what is left over (earned minus costs) at this market
