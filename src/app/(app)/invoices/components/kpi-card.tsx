@@ -42,6 +42,7 @@ export function KpiCard({
   tone,
   label,
   value,
+  sub,
   rows,
   filter,
   isHighlighted = false,
@@ -50,6 +51,8 @@ export function KpiCard({
   tone: Tone;
   label: string;
   value: string;
+  /** A second figure under the main one, such as the same amount in euros. */
+  sub?: string;
   rows: { label: string; value: string }[];
   filter?: { label: string; onClick: () => void };
   isHighlighted?: boolean;
@@ -82,6 +85,11 @@ export function KpiCard({
       <p className="tabular mt-4 truncate text-[26px] font-bold leading-none tracking-[-0.03em] text-ink xl:text-[30px]">
         {value}
       </p>
+      {sub ? (
+        <p className="tabular mt-2 truncate text-[13.5px] font-semibold text-ink-muted">
+          {sub}
+        </p>
+      ) : null}
 
       <dl className="mt-4 space-y-1.5 border-t border-line-soft pt-3 text-[12.5px]">
         {rows.map((row) => (

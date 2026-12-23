@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { usdToEurCents } from "@/lib/fx";
 import { monthName } from "@/lib/timesheet-log";
 import { Clock, PiggyBank, Plus, Receipt, Wallet } from "lucide-react";
 import { useState } from "react";
@@ -29,6 +30,7 @@ import {
   type CostDraft,
 } from "../components/cost-dialogs";
 import { CostList } from "../components/cost-list";
+import { EurEstimateNote } from "../components/eur-estimate-note";
 import { KpiCard } from "../components/kpi-card";
 import { MarginChart, percent } from "../components/margin-chart";
 import { EmptyCard, PageHeader } from "../components/page-header";
@@ -44,10 +46,8 @@ export function CostsPageClient() {
     today,
     loadError: invoiceError,
   } = useInvoiceBook();
-  const { book, setBook, rates, margin, currency, loadError } = useMargin(
-    invoices,
-    today,
-  );
+  const { book, setBook, rates, usdEur, margin, currency, loadError } =
+    useMargin(invoices, today);
   const [chosenMonth, setChosenMonth] = useState<string | null>(null);
   const [draft, setDraft] = useState<CostDraft | null>(null);
   const [toRemove, setToRemove] = useState<Cost | null>(null);
@@ -115,6 +115,8 @@ export function CostsPageClient() {
     shown.expected === null ? null : shown.expected - shown.costs;
   const perHour = shown.hours > 0 ? shown.left / shown.hours : null;
   const isForecast = shown.kind === "forecast";
+  // The money arrives in euros; the figures themselves stay in dollars
+  const hasEurEstimate = currency === "USD";
 
   return (
     <>
@@ -164,6 +166,11 @@ export function CostsPageClient() {
                 : "Left over, after tax"
             }
             value={money(shown.left - shown.tax, currency)}
+            sub={
+              hasEurEstimate && usdEur
+                ? `≈ ${money(usdToEurCents(shown.left - shown.tax, usdEur), "EUR")} · estimate`
+                : undefined
+            }
             rows={[
               {
                 label: shown.kind === "worked" ? "Earned so far" : "Earned",
@@ -241,6 +248,8 @@ export function CostsPageClient() {
             ]}
           />
         </div>
+
+        {hasEurEstimate ? <EurEstimateNote rate={usdEur} /> : null}
 
         <MarginChart
           months={margin.months}
