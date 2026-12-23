@@ -1,31 +1,32 @@
 import type { FxRate } from "@/app/schema/fx-rates";
 import { parseEcbRates, type ExchangeRates } from "@/lib/costs";
-import { fromEcb, parseOpenExchangeRates } from "@/lib/fx";
+import { fromEcb } from "@/lib/fx";
 import { appendFxRate, readLatestFxRate } from "@/lib/fx-rate-store";
 import * as Sentry from "@sentry/nextjs";
 
 const ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
-const OPEN_EXCHANGE_RATES_URL = "https://openexchangerates.org/api/latest.json";
 
 const HOUR_MS = 60 * 60 * 1000;
+/** After a failed download a page does not wait for another one this long. */
+const RETRY_MS = 5 * 60 * 1000;
 
 /** Kept in memory, so a failed download falls back to the last good rates. */
 let latest: { rates: ExchangeRates; loadedAt: number } | null = null;
 let latestUsdEur: FxRate | null = null;
+let lastAttemptAt = 0;
 let running: Promise<void> | null = null;
 
 /**
- * The only request that leaves for a rate provider: a fixed address, no
- * cookies, no referrer and no body. Nothing about invoices, clients or the bank
- * is part of it; the one optional header is the provider's own app id.
+ * The only request that leaves for the rates: a fixed address, no cookies, no
+ * referrer, no headers and no body. Nothing about invoices, clients or the
+ * bank is part of it.
  */
-async function download(url: string, headers: Record<string, string> = {}) {
+async function download(url: string) {
   const response = await fetch(url, {
     method: "GET",
     cache: "no-store",
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    headers,
     signal: AbortSignal.timeout(5000),
   });
 
@@ -36,55 +37,28 @@ async function download(url: string, headers: Record<string, string> = {}) {
   return response.text();
 }
 
+/** Never throws: a failure leaves the last good rates in place. */
 async function refresh() {
-  const fetchedAt = new Date().toISOString();
-  let ecb: ExchangeRates | null = null;
-  let usdEur: FxRate | null = null;
+  lastAttemptAt = Date.now();
 
   try {
-    ecb = parseEcbRates(await download(ECB_URL));
+    const fetchedAt = new Date().toISOString();
+    const rates = parseEcbRates(await download(ECB_URL));
 
-    if (!ecb) {
+    if (!rates) {
       throw new Error("ECB rates could not be read");
     }
 
-    latest = { rates: ecb, loadedAt: Date.now() };
+    latest = { rates, loadedAt: Date.now() };
+
+    const usdEur = fromEcb(rates, fetchedAt);
+
+    if (usdEur) {
+      latestUsdEur = usdEur;
+      await appendFxRate(usdEur);
+    }
   } catch (error) {
     Sentry.captureException(error);
-  }
-
-  // Publishes every hour, where the ECB has one rate per working day
-  const appId = process.env.OPEN_EXCHANGE_RATES_APP_ID;
-
-  if (appId) {
-    try {
-      usdEur = parseOpenExchangeRates(
-        JSON.parse(
-          await download(OPEN_EXCHANGE_RATES_URL, {
-            Authorization: `Token ${appId}`,
-          }),
-        ),
-        fetchedAt,
-      );
-
-      if (!usdEur) {
-        throw new Error("Open Exchange Rates could not be read");
-      }
-    } catch (error) {
-      Sentry.captureException(error);
-    }
-  }
-
-  usdEur ??= ecb ? fromEcb(ecb, fetchedAt) : null;
-
-  if (usdEur) {
-    latestUsdEur = usdEur;
-
-    try {
-      await appendFxRate(usdEur);
-    } catch (error) {
-      Sentry.captureException(error);
-    }
   }
 }
 
@@ -97,18 +71,8 @@ export function refreshExchangeRates() {
   return running;
 }
 
-export async function getExchangeRates(): Promise<ExchangeRates | null> {
-  if (!latest || Date.now() - latest.loadedAt >= HOUR_MS) {
-    await refreshExchangeRates();
-  }
-
-  return latest?.rates ?? null;
-}
-
-/** The last stored USD to EUR rate; null when none was ever downloaded. */
-export async function getUsdEurRate(): Promise<FxRate | null> {
-  await getExchangeRates();
-
+/** The last stored USD to EUR rate; survives a restart, unlike the memory. */
+async function storedUsdEur() {
   try {
     return (await readLatestFxRate()) ?? latestUsdEur;
   } catch {
@@ -116,7 +80,38 @@ export async function getUsdEurRate(): Promise<FxRate | null> {
   }
 }
 
-/** Asks for a rate every hour for as long as the server runs. */
+export async function getExchangeRates(): Promise<ExchangeRates | null> {
+  const now = Date.now();
+
+  if (running) {
+    await running;
+  } else if (
+    (!latest || now - latest.loadedAt >= HOUR_MS) &&
+    now - lastAttemptAt >= RETRY_MS
+  ) {
+    await refreshExchangeRates();
+  }
+
+  if (latest) {
+    return latest.rates;
+  }
+
+  // Started while the ECB was unreachable: dollars and euros from the history
+  const stored = await storedUsdEur();
+
+  return stored
+    ? { day: stored.asOf, perEuro: { EUR: 1, USD: 1 / stored.eurPerUsd } }
+    : null;
+}
+
+/** The last stored USD to EUR rate; null when none was ever downloaded. */
+export async function getUsdEurRate(): Promise<FxRate | null> {
+  await getExchangeRates();
+
+  return storedUsdEur();
+}
+
+/** Asks for the rates every hour for as long as the server runs. */
 export function startHourlyExchangeRates() {
   const state = globalThis as { exchangeRateTimer?: NodeJS.Timeout };
 

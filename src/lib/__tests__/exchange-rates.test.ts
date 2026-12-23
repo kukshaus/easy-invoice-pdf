@@ -8,11 +8,6 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 const ECB_XML = `<Cube><Cube time='2026-12-22'>
   <Cube currency='USD' rate='1.2500'/><Cube currency='HUF' rate='400.00'/>
 </Cube></Cube>`;
-const OXR_JSON = JSON.stringify({
-  timestamp: 1798017600,
-  base: "USD",
-  rates: { EUR: 0.9351, HUF: 380 },
-});
 
 let dir: string;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -42,7 +37,6 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-12-23T10:00:00.000Z"));
   dir = await mkdtemp(path.join(os.tmpdir(), "fx-"));
   vi.stubEnv("INVOICE_DATA_DIR", dir);
-  vi.stubEnv("OPEN_EXCHANGE_RATES_APP_ID", "");
   fetchMock = answers({ "www.ecb.europa.eu": ECB_XML });
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -84,7 +78,7 @@ describe("exchange rates", () => {
     expect(init.body).toBeUndefined();
     expect(init.credentials).toBe("omit");
     expect(init.referrerPolicy).toBe("no-referrer");
-    expect(init.headers).toEqual({});
+    expect(init.headers).toBeUndefined();
   });
 
   it("asks again only after an hour and keeps every stored rate", async () => {
@@ -106,44 +100,72 @@ describe("exchange rates", () => {
     ]);
   });
 
-  it("prefers the hourly provider when an app id is set", async () => {
-    vi.stubEnv("OPEN_EXCHANGE_RATES_APP_ID", "test-app-id");
-    fetchMock = answers({
-      "www.ecb.europa.eu": ECB_XML,
-      "openexchangerates.org": OXR_JSON,
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { getUsdEurRate, getExchangeRates } = await load();
-
-    expect(await getUsdEurRate()).toEqual({
-      provider: "openexchangerates",
-      eurPerUsd: 0.9351,
-      asOf: "2026-12-23T09:20:00.000Z",
-      fetchedAt: "2026-12-23T10:00:00.000Z",
-    });
-    // The costs page still gets every currency from the ECB
-    expect((await getExchangeRates())?.perEuro.HUF).toBe(400);
-
-    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
-
-    // The app id travels in a header, and the address carries no parameters
-    expect(url).toBe("https://openexchangerates.org/api/latest.json");
-    expect(init.headers).toEqual({ Authorization: "Token test-app-id" });
-    expect(init.body).toBeUndefined();
-  });
-
-  it("falls back to the ECB when the hourly provider fails", async () => {
-    vi.stubEnv("OPEN_EXCHANGE_RATES_APP_ID", "test-app-id");
-    fetchMock = answers({
-      "www.ecb.europa.eu": ECB_XML,
-      "openexchangerates.org": null,
-    });
+  it("waits five minutes after a failure before a page tries again", async () => {
+    fetchMock = answers({ "www.ecb.europa.eu": null });
     vi.stubGlobal("fetch", fetchMock);
 
     const { getUsdEurRate } = await load();
 
-    expect((await getUsdEurRate())?.provider).toBe("ecb");
+    expect(await getUsdEurRate()).toBeNull();
+    vi.setSystemTime(new Date("2026-12-23T10:04:59.000Z"));
+    expect(await getUsdEurRate()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock = answers({ "www.ecb.europa.eu": ECB_XML });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.setSystemTime(new Date("2026-12-23T10:05:00.000Z"));
+    expect((await getUsdEurRate())?.asOf).toBe("2026-12-22");
+  });
+
+  it("survives a provider that hangs or answers rubbish", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.reject(new DOMException("timed out", "TimeoutError")),
+      ),
+    );
+
+    const first = await load();
+
+    expect(await first.getUsdEurRate()).toBeNull();
+    expect(await first.getExchangeRates()).toBeNull();
+
+    vi.resetModules();
+    vi.stubGlobal(
+      "fetch",
+      answers({ "www.ecb.europa.eu": "<html>Sorry</html>" }),
+    );
+
+    const second = await load();
+
+    expect(await second.getUsdEurRate()).toBeNull();
+    await expect(stored()).rejects.toThrow();
+  });
+
+  it("keeps the stored rates when the server starts again", async () => {
+    const before = await load();
+
+    await before.getUsdEurRate();
+
+    // A new process: nothing in memory, the provider is down
+    vi.resetModules();
+    vi.setSystemTime(new Date("2026-12-23T13:00:00.000Z"));
+    vi.stubGlobal("fetch", answers({ "www.ecb.europa.eu": null }));
+
+    const after = await load();
+
+    expect(await after.getUsdEurRate()).toEqual({
+      provider: "ecb",
+      eurPerUsd: 0.8,
+      asOf: "2026-12-22",
+      fetchedAt: "2026-12-23T10:00:00.000Z",
+    });
+    expect((await stored()).rates).toHaveLength(1);
+    // Costs in dollars and euros still convert; other currencies wait
+    expect(await after.getExchangeRates()).toEqual({
+      day: "2026-12-22",
+      perEuro: { EUR: 1, USD: 1.25 },
+    });
   });
 
   it("shows the last stored rate, with its old times, when nothing answers", async () => {
